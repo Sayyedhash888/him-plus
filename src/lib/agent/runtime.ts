@@ -14,11 +14,11 @@ import { parseFallbackToolCalls } from './fallback';
 import { streamChat } from './llmClient';
 import { buildApiMessages, buildSystemPrompt, type ProjectRulesContext } from './prompts';
 import { ThinkTagParser } from './thinking';
+import { approvalPolicy, isDestructiveCommand } from './approvalPolicy';
 import {
-  approvalPolicy,
   describeToolCall,
   executeTool,
-  isDestructiveCommand,
+  registerSubagentStopper,
   registerSubagentTurnRunner,
   toolsForPermission,
 } from './tools';
@@ -65,6 +65,7 @@ async function loadProjectRules(workspaceRoot: string): Promise<ProjectRulesCont
 }
 
 registerSubagentTurnRunner((childId, prompt) => sendPrompt(childId, prompt));
+registerSubagentStopper((childId) => stopAgent(childId));
 
 /**
  * Session-scoped "always allow" grants. Destructive shell commands are never

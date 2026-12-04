@@ -13,24 +13,17 @@ import type {
   TerminalDataEvent,
   TerminalRunResult,
 } from '../shared/types';
+import { BackgroundRegistry, type BackgroundEntry } from './backgroundProcesses';
 
 const MAX_CAPTURE = 300_000;
 const MAX_BG_OUTPUT = 200_000;
 
-interface BackgroundProcess {
-  id: string;
-  command: string;
-  cwd: string;
-  child: ChildProcess;
-  running: boolean;
-  code: number | null;
-  startedAt: number;
-  endedAt?: number;
-  output: string;
-  truncated: boolean;
-}
+type BackgroundProcess = BackgroundEntry<ChildProcess>;
 
-const bgProcesses = new Map<string, BackgroundProcess>();
+const bgProcesses = new BackgroundRegistry<ChildProcess>({
+  maxEntries: 20,
+  maxOutput: MAX_BG_OUTPUT,
+});
 
 function toBgInfo(entry: BackgroundProcess): BackgroundProcessInfo {
   return {
@@ -43,6 +36,11 @@ function toBgInfo(entry: BackgroundProcess): BackgroundProcessInfo {
     endedAt: entry.endedAt,
     outputBytes: entry.output.length,
   };
+}
+
+/** Terminate every background process this app started. Called on quit. */
+export function killAllBackgroundProcesses(): void {
+  bgProcesses.killAll((child) => killProcessTree(child));
 }
 
 interface TerminalSession {
@@ -74,9 +72,18 @@ function killProcessTree(child: ChildProcess | null | undefined): void {
   if (!child) return;
   try {
     if (process.platform === 'win32' && child.pid) {
-      spawn('taskkill', ['/pid', String(child.pid), '/t', '/f'], {
+      const killer = spawn('taskkill', ['/pid', String(child.pid), '/t', '/f'], {
         windowsHide: true,
         stdio: 'ignore',
+      });
+      // Without a listener, a missing taskkill would surface as an unhandled
+      // 'error' event and take the main process down.
+      killer.on('error', () => {
+        try {
+          child.kill();
+        } catch {
+          // already gone
+        }
       });
     } else {
       child.kill('SIGKILL');
@@ -352,35 +359,34 @@ export function registerShellIpc(): void {
       id,
       command,
       cwd: resolvedCwd,
-      child,
+      handle: child,
       running: true,
       code: null,
       startedAt: Date.now(),
       output: '',
       truncated: false,
     };
-    const append = (chunk: string) => {
-      if (!chunk) return;
-      entry.output += chunk;
-      if (entry.output.length > MAX_BG_OUTPUT) {
-        entry.output = entry.output.slice(entry.output.length - MAX_BG_OUTPUT);
-        entry.truncated = true;
-      }
-    };
-    child.stdout?.on('data', (buf) => append(buf.toString('utf8')));
-    child.stderr?.on('data', (buf) => append(buf.toString('utf8')));
+    child.stdout?.on('data', (buf) => bgProcesses.append(id, buf.toString('utf8')));
+    child.stderr?.on('data', (buf) => bgProcesses.append(id, buf.toString('utf8')));
+    // A stream can emit 'error' after the process is killed (EPIPE); without a
+    // listener that becomes an unhandled exception in the main process.
+    child.stdout?.on('error', () => {});
+    child.stderr?.on('error', () => {});
     child.once('exit', (code) => {
-      entry.running = false;
-      entry.code = typeof code === 'number' ? code : null;
-      entry.endedAt = Date.now();
+      bgProcesses.markExited(id, typeof code === 'number' ? code : null);
     });
     child.once('error', (err) => {
-      append(`\n[process error: ${err.message}]\n`);
-      entry.running = false;
-      entry.code = 1;
-      entry.endedAt = Date.now();
+      bgProcesses.append(id, `\n[process error: ${err.message}]\n`);
+      bgProcesses.markExited(id, 1);
     });
-    bgProcesses.set(id, entry);
+    try {
+      bgProcesses.add(entry);
+    } catch (error) {
+      // The registry refused the entry, so the process we just spawned has to
+      // go with it rather than becoming an orphan.
+      killProcessTree(child);
+      throw error;
+    }
     return toBgInfo(entry);
   });
 
@@ -406,15 +412,16 @@ export function registerShellIpc(): void {
     const entry = bgProcesses.get(id);
     if (!entry) return false;
     if (entry.running) {
-      killProcessTree(entry.child);
-      entry.running = false;
+      killProcessTree(entry.handle);
+      // The exit handler records the real exit code; marking it here would
+      // report "stopped" even if the kill failed.
       entry.endedAt = Date.now();
     }
     return true;
   });
 
   ipcMain.handle('exec:listBg', (): BackgroundProcessInfo[] => {
-    return [...bgProcesses.values()].map(toBgInfo);
+    return bgProcesses.list().map(toBgInfo);
   });
 
   ipcMain.handle('terminal:create', (event, cwd: string) => createTerminal(event.sender, cwd));

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronRight, FileSearch, Search, X } from 'lucide-react';
 import type { SearchResult } from '@shared/types';
 import { him, cleanErrorMessage } from '../../lib/bridge';
+import { buildReplaceConfirmation } from '../../lib/searchReplaceGuard';
 import { cn, relativeTo, truncate } from '../../lib/utils';
 import { useCoreStore } from '../../store/core';
 import { useEditorStore } from '../../store/editor';
@@ -56,6 +57,16 @@ export function SearchPane() {
 
   const runReplaceAll = async () => {
     if (!workspace || !query.trim() || replacing) return;
+    const matches = result?.matches ?? [];
+    const fileCount = new Set(matches.map((match) => match.path)).size;
+    const proceed = await him.dialog.confirm(
+      buildReplaceConfirmation({
+        matches: matches.length,
+        files: fileCount,
+        truncated: result?.truncated ?? false,
+      }),
+    );
+    if (!proceed) return;
     setReplacing(true);
     try {
       const outcome = await him.search.replace(workspace, {
@@ -82,6 +93,9 @@ export function SearchPane() {
         caseSensitive,
         maxResults: 150,
       });
+      // Invalidate any debounced search still in flight, or it can overwrite
+      // this post-replace result with pre-replace matches.
+      requestRef.current += 1;
       setResult(refreshed);
     } catch (replaceError) {
       toast('error', cleanErrorMessage(replaceError), 'Replace failed');

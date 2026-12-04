@@ -12,6 +12,7 @@ import type {
   GitStatus,
   WorktreeResult,
 } from '../shared/types';
+import { validateBranchName } from './gitBranch';
 
 const execFileAsync = promisify(execFile);
 
@@ -320,10 +321,7 @@ export async function checkoutBranch(
   create = false,
 ): Promise<void> {
   const resolved = path.resolve(root);
-  const name = (branch || '').trim();
-  if (!name || !/^[A-Za-z0-9._\/-]+$/.test(name) || name.includes('..')) {
-    throw new Error('Invalid branch name.');
-  }
+  const name = validateBranchName(branch);
   const args = create ? ['checkout', '-b', name] : ['checkout', name];
   try {
     await git(resolved, args);

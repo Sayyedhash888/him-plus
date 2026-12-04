@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 import type { AgentSession, ChatEntry, ToolCallState } from '../../types';
 import { cn, formatTokens, timeAgo, truncate } from '../../lib/utils';
-import { isDestructiveCommand } from '../../lib/agent/tools';
+import { isDestructiveCommand } from '../../lib/agent/approvalPolicy';
 import { permissionMeta } from '../../lib/agent/prompts';
 import { useAgentUiStore } from '../../store/agentUi';
 import { useConfigStore, providerModelOptions } from '../../store/config';

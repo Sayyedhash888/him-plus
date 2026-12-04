@@ -9,7 +9,7 @@ import { disposeAcpClients, registerAcpIpc } from './acp';
 import { disposeLsp, registerLspIpc } from './lsp';
 import { registerGitIpc } from './git';
 import { registerLlmIpc } from './llm';
-import { registerShellIpc } from './shell';
+import { registerShellIpc, killAllBackgroundProcesses } from './shell';
 import { disposeAllPtys, registerPtyIpc } from './pty';
 import { disposeAllNotebooks, registerNotebookIpc } from './nb';
 import { disposeDebugSession, registerDebugIpc } from './debug';
@@ -257,6 +257,7 @@ app.on('before-quit', () => {
   disposeLsp();
   disposeMcpClients();
   disposeAcpClients();
+  killAllBackgroundProcesses();
 });
 
 app.on('window-all-closed', () => {

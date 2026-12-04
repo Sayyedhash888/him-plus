@@ -19,10 +19,6 @@ export function mcpToolName(server: string, tool: string): string {
   return `mcp__${server}__${tool}`;
 }
 
-export function isMcpToolName(name: string): boolean {
-  return typeof name === 'string' && name.startsWith('mcp__');
-}
-
 /**
  * Loads MCP tool schemas for a workspace and adapts them to the model's
  * function-calling format. Cached briefly so a multi-round agent turn does not
