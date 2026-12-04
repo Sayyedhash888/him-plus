@@ -11,6 +11,8 @@ import type {
   DebugStartResult,
 } from '../shared/types';
 import { DapClient } from './dapClient';
+import { resolveDebugAdapter } from './debugAdapter';
+import type { DebugAdapterLaunchConfig } from './debugAdapter';
 
 interface DebugSession {
   client: DapClient;
@@ -21,18 +23,7 @@ interface DebugSession {
 
 let session: DebugSession | null = null;
 
-interface LaunchConfig {
-  name?: string;
-  type?: string;
-  request?: string;
-  program?: string;
-  cwd?: string;
-  args?: string[];
-  env?: Record<string, string>;
-  adapterCommand?: string;
-  adapterArgs?: string[];
-  justMyCode?: boolean;
-}
+type LaunchConfig = DebugAdapterLaunchConfig;
 
 function readLaunchConfig(workspace: string): LaunchConfig | null {
   if (!workspace) return null;
@@ -123,12 +114,6 @@ export async function startDebugSession(
   if (!request || typeof request.file !== 'string' || !request.file.trim()) {
     return { ok: false, error: 'Open a Python file before starting a debug session.' };
   }
-  if (!pythonAvailable()) {
-    return {
-      ok: false,
-      error: 'Python is not on PATH. Install Python and debugpy (pip install debugpy) to debug.',
-    };
-  }
   let filePath: string;
   try {
     filePath = resolveInside(request.workspace, request.file);
@@ -141,49 +126,16 @@ export async function startDebugSession(
 
   const launchCfg = readLaunchConfig(request.workspace);
   const ext = path.extname(filePath).toLowerCase();
-  let adapterId = 'python';
-  let adapterLabel = 'debugpy';
-  let spawnCmd = 'python';
-  let spawnArgs = ['-Xfrozen_modules=off', '-m', 'debugpy.adapter'];
-  let installHint = 'install the adapter with "pip install debugpy".';
-
-  if (launchCfg?.adapterCommand) {
-    adapterId = launchCfg.type || 'custom';
-    adapterLabel = launchCfg.name || launchCfg.adapterCommand;
-    spawnCmd = launchCfg.adapterCommand;
-    spawnArgs = Array.isArray(launchCfg.adapterArgs) ? launchCfg.adapterArgs : [];
-    installHint = `ensure "${spawnCmd}" is installed and on PATH.`;
-  } else if (ext === '.py') {
-    if (!pythonAvailable()) {
-      return {
-        ok: false,
-        error: 'Python is not on PATH. Install Python and debugpy (pip install debugpy) to debug.',
-      };
-    }
-  } else if (ext === '.go') {
-    adapterId = 'go';
-    adapterLabel = 'delve';
-    spawnCmd = 'dlv';
-    spawnArgs = ['dap'];
-    installHint = 'install Delve with "go install github.com/go-delve/delve/cmd/dlv@latest".';
-    if (!commandOnPath('dlv')) {
-      return { ok: false, error: `Delve (dlv) is not on PATH — ${installHint}` };
-    }
-  } else if (ext === '.rs' || ext === '.c' || ext === '.cpp') {
-    adapterId = 'lldb';
-    adapterLabel = 'codelldb';
-    spawnCmd = 'codelldb';
-    spawnArgs = [];
-    installHint = 'install codelldb on PATH or configure .him/launch.json.';
-    if (!commandOnPath('codelldb')) {
-      return { ok: false, error: `codelldb is not on PATH — ${installHint}` };
-    }
-  } else {
-    return {
-      ok: false,
-      error: `No built-in DAP preset for "${ext || 'this file'}". Supported: .py (debugpy), .go (dlv), .rs/.c/.cpp (codelldb), or custom .him/launch.json.`,
-    };
+  const resolved = resolveDebugAdapter({
+    ext,
+    launchCfg,
+    pythonAvailable: pythonAvailable(),
+    commandOnPath,
+  });
+  if ('error' in resolved) {
+    return { ok: false, error: resolved.error };
   }
+  const { adapterId, adapterLabel, spawnCmd, spawnArgs, installHint } = resolved;
 
   const cwd = launchCfg?.cwd
     ? resolveInside(request.workspace, launchCfg.cwd)
@@ -194,8 +146,27 @@ export async function startDebugSession(
     windowsHide: true,
     stdio: ['pipe', 'pipe', 'pipe'],
   }) as ChildProcessWithoutNullStreams;
-  child.stderr.setEncoding('utf8');
-  child.stderr.on('data', (chunk: string) => {
+  let spawnError: string | null = null;
+  // An adapter that cannot be spawned emits 'error' on the ChildProcess. Without
+  // a listener that is an uncaught exception, so it must never go unhandled.
+  child.on('error', (error: Error) => {
+    spawnError = error?.message || 'The debug adapter could not be started.';
+    if (session?.child === child) {
+      const current = session;
+      session = null;
+      try {
+        current.client.dispose();
+      } catch {
+        // ignore
+      }
+    }
+    killTree(child);
+    if (sender.isDestroyed()) return;
+    const line = String(spawnError).trim();
+    if (line) sender.send('debug:log', { line: `${line}\n` });
+  });
+  child.stderr?.setEncoding('utf8');
+  child.stderr?.on('data', (chunk: string) => {
     if (sender.isDestroyed()) return;
     const line = String(chunk).trim();
     if (line) sender.send('debug:log', { line: `${line}\n` });
@@ -203,6 +174,14 @@ export async function startDebugSession(
   child.on('exit', () => {
     if (session?.child === child) session = null;
   });
+
+  if (!child.stdin || !child.stdout) {
+    killTree(child);
+    return {
+      ok: false,
+      error: `Could not attach to "${spawnCmd}" — ${installHint}`,
+    };
+  }
 
   const client = new DapClient({
     onEvent: (event, body) => {
@@ -264,7 +243,8 @@ export async function startDebugSession(
     return { ok: true };
   } catch (error) {
     await stopDebugSession();
-    const message = (error as Error).message || 'Could not start the debugger.';
+    const message =
+      spawnError || (error as Error).message || 'Could not start the debugger.';
     return {
       ok: false,
       error: message.includes(adapterLabel) ? message : `${message} — ${installHint}`,
