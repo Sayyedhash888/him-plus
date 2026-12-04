@@ -42,6 +42,9 @@ export type ResolveDebugAdapterResult = ResolvedDebugAdapter | { error: string }
 const PYTHON_MISSING_ERROR =
   'Python is not on PATH. Install Python and debugpy (pip install debugpy) to debug.';
 
+/** Shown when a debug session is requested with no file open. */
+export const NO_ACTIVE_FILE_ERROR = 'Open a file before starting a debug session.';
+
 export function resolveDebugAdapter(
   input: ResolveDebugAdapterInput,
 ): ResolveDebugAdapterResult {

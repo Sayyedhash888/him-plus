@@ -162,6 +162,24 @@ rather than a stable API commitment.
   lifetime of the app; documents are now confined to the workspace root.
 - A malformed or cyclic document-symbol response from a language server
   overflowed the stack instead of being ignored.
+- **Pull and push were killed after 20 seconds.** Every git command shared one
+  short timeout, so a large transfer was stopped halfway and reported as a plain
+  failure. Network commands now get five minutes, and a command that was stopped
+  by its time limit says so.
+- **A credential failure looked like a git bug.** HIM+ runs git with
+  `GIT_TERMINAL_PROMPT=0`, so an HTTPS remote that needs credentials fails with
+  git's raw "terminal prompts disabled" text; pull, push and stash failures now
+  explain that HIM+ cannot prompt and what to use instead.
+- **A stash message could throw or be read as an option.** A non-string message
+  from the renderer raised a `TypeError`, and a message such as
+  `--include-untracked` was passed to git as a flag; the message is now attached
+  with `--message=` and anything that is not a string is ignored.
+- Starting a debug session with no file open still said "Open a Python file",
+  which is no longer true now that other adapters are supported.
+- **The replace-all confirmation understated the edit.** Search lists one match
+  per line, so the dialog's "N occurrences" was really a line count while the
+  replace rewrites every occurrence on those lines. It now states the lines and
+  files affected and says that every occurrence on those lines is replaced.
 
 ### Security
 

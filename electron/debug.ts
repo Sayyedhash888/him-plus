@@ -11,7 +11,7 @@ import type {
   DebugStartResult,
 } from '../shared/types';
 import { DapClient } from './dapClient';
-import { resolveDebugAdapter } from './debugAdapter';
+import { NO_ACTIVE_FILE_ERROR, resolveDebugAdapter } from './debugAdapter';
 import type { DebugAdapterLaunchConfig } from './debugAdapter';
 
 interface DebugSession {
@@ -112,7 +112,7 @@ export async function startDebugSession(
 ): Promise<DebugStartResult> {
   await stopDebugSession();
   if (!request || typeof request.file !== 'string' || !request.file.trim()) {
-    return { ok: false, error: 'Open a Python file before starting a debug session.' };
+    return { ok: false, error: NO_ACTIVE_FILE_ERROR };
   }
   let filePath: string;
   try {

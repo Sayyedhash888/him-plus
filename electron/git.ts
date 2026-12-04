@@ -13,6 +13,7 @@ import type {
   WorktreeResult,
 } from '../shared/types';
 import { validateBranchName } from './gitBranch';
+import { buildStashArgs, gitFailureHint, gitTimeoutFor } from './gitCommandPolicy.ts';
 
 const execFileAsync = promisify(execFile);
 
@@ -28,9 +29,18 @@ async function git(cwd: string, args: string[]): Promise<{ stdout: string; stder
     env: gitEnv(),
     windowsHide: true,
     maxBuffer: 16 * 1024 * 1024,
-    timeout: 20_000,
+    timeout: gitTimeoutFor(args),
   });
   return { stdout, stderr };
+}
+
+/** Builds the error for a failed git command, with a hint when one applies. */
+function gitFailure(prefix: string, error: unknown): Error {
+  const failure = error as { stderr?: string; message?: string; killed?: boolean };
+  const stderr = typeof failure.stderr === 'string' ? failure.stderr.trim() : '';
+  const detail = stderr || failure.message || 'unknown error';
+  const hint = gitFailureHint({ stderr, killed: failure.killed === true });
+  return new Error(hint ? `${prefix}: ${detail}\n${hint}` : `${prefix}: ${detail}`);
 }
 
 function letterFor(code: string): string {
@@ -338,9 +348,7 @@ export async function pullBranch(root: string): Promise<string> {
     const { stdout, stderr } = await git(resolved, ['pull']);
     return (stdout || stderr || 'Pulled.').trim();
   } catch (error) {
-    throw new Error(
-      `git pull failed: ${(error as { stderr?: string }).stderr?.trim() || (error as Error).message}`,
-    );
+    throw gitFailure('git pull failed', error);
   }
 }
 
@@ -350,22 +358,17 @@ export async function pushBranch(root: string): Promise<string> {
     const { stdout, stderr } = await git(resolved, ['push']);
     return (stdout || stderr || 'Pushed.').trim();
   } catch (error) {
-    throw new Error(
-      `git push failed: ${(error as { stderr?: string }).stderr?.trim() || (error as Error).message}`,
-    );
+    throw gitFailure('git push failed', error);
   }
 }
 
 export async function stashSave(root: string, message?: string): Promise<string> {
   const resolved = path.resolve(root);
-  const args = message?.trim() ? ['stash', 'push', '-m', message.trim()] : ['stash', 'push'];
   try {
-    const { stdout, stderr } = await git(resolved, args);
+    const { stdout, stderr } = await git(resolved, buildStashArgs(message));
     return (stdout || stderr || 'Stashed changes.').trim();
   } catch (error) {
-    throw new Error(
-      `git stash failed: ${(error as { stderr?: string }).stderr?.trim() || (error as Error).message}`,
-    );
+    throw gitFailure('git stash failed', error);
   }
 }
 
@@ -375,9 +378,7 @@ export async function stashPop(root: string): Promise<string> {
     const { stdout, stderr } = await git(resolved, ['stash', 'pop']);
     return (stdout || stderr || 'Popped stash.').trim();
   } catch (error) {
-    throw new Error(
-      `git stash pop failed: ${(error as { stderr?: string }).stderr?.trim() || (error as Error).message}`,
-    );
+    throw gitFailure('git stash pop failed', error);
   }
 }
 

@@ -20,8 +20,8 @@ test('always asks before replacing, and names the scale', () => {
 test('uses singular wording for one match in one file', () => {
   const options = buildReplaceConfirmation({ matches: 1, files: 1, truncated: false });
 
-  assert.match(options.message, /1 occurrence in 1 file\./);
-  assert.doesNotMatch(options.message, /occurrences/);
+  assert.match(options.message, /1 line in 1 file\./);
+  assert.doesNotMatch(options.message, /lines/);
 });
 
 test('warns when the visible match list was truncated', () => {
@@ -42,4 +42,17 @@ test('still asks when no search result is available yet', () => {
   assert.equal(options.title, 'Replace all matches?');
   assert.match(options.message, /every match/i);
   assert.equal(options.danger, true);
+});
+
+test('counts matching lines, not occurrences, because search lists one match per line', () => {
+  const options = buildReplaceConfirmation({ matches: 42, files: 7, truncated: false });
+
+  assert.match(options.message, /42 lines? in 7 files/);
+  assert.doesNotMatch(options.message, /occurrence/i);
+});
+
+test('says that every occurrence on those lines is replaced', () => {
+  const options = buildReplaceConfirmation({ matches: 42, files: 7, truncated: false });
+
+  assert.match(options.detail ?? '', /every occurrence on those lines/i);
 });

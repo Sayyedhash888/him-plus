@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { resolveDebugAdapter } from '../electron/debugAdapter.ts';
+import { readFileSync } from 'node:fs';
+import { NO_ACTIVE_FILE_ERROR, resolveDebugAdapter } from '../electron/debugAdapter.ts';
 import type {
   DebugAdapterLaunchConfig,
   ResolvedDebugAdapter,
@@ -212,4 +213,11 @@ test('a launch.json without adapterCommand falls through to the extension preset
   );
   assert.equal(adapter.adapterId, 'go');
   assert.equal(adapter.spawnCmd, 'dlv');
+});
+
+test('the "no file open" message does not claim debugging is Python-only', () => {
+  assert.ok(NO_ACTIVE_FILE_ERROR.length > 0);
+  assert.doesNotMatch(NO_ACTIVE_FILE_ERROR, /python/i);
+  const source = readFileSync(new URL('../electron/debug.ts', import.meta.url), 'utf8');
+  assert.match(source, /NO_ACTIVE_FILE_ERROR/);
 });

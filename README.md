@@ -543,6 +543,9 @@ trusted just because it carries the HIM+ name.
   integration-tested here.
 - **Notebooks depend on local Python.** Missing `jupyter_client`, `ipykernel` or
   `pandas` disables the corresponding features.
+- **Only the first launch configuration is used.** If `.him/launch.json` defines
+  several `configurations`, HIM+ debugs with `configurations[0]`; there is no
+  configuration picker yet.
 - **Copilot FIM is a third-party integration** around GitHub's language server.
   It needs a Copilot subscription and Node.js 22.13+ on `PATH`; HIM+ is not a
   GitHub-supported IDE.
