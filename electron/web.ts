@@ -1,103 +1,10 @@
 import { ipcMain } from 'electron';
+import { htmlToText } from './htmlText.ts';
 import type { WebFetchResult } from '../shared/types';
 
 const MAX_DOWNLOAD_BYTES = 3 * 1024 * 1024;
 const MAX_TEXT_CHARS = 60_000;
 const FETCH_TIMEOUT_MS = 20_000;
-
-function decodeEntities(value: string): string {
-  return value
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#0*39;/g, "'")
-    .replace(/&#x27;/gi, "'")
-    .replace(/&#x([0-9a-f]+);/gi, (_match, hex: string) => {
-      const code = Number.parseInt(hex, 16);
-      return Number.isFinite(code) && code > 0 && code < 0x10ffff
-        ? String.fromCodePoint(code)
-        : '';
-    })
-    .replace(/&#(\d+);/g, (_match, code: string) => {
-      const num = Number(code);
-      return Number.isFinite(num) && num > 0 && num < 0x10ffff
-        ? String.fromCodePoint(num)
-        : '';
-    });
-}
-
-function stripTags(html: string): string {
-  return decodeEntities(html.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ').trim();
-}
-
-function selectMainHtml(html: string): string {
-  const mainMatch =
-    /<main\b[^>]*>([\s\S]*?)<\/main>/i.exec(html) ||
-    /<article\b[^>]*>([\s\S]*?)<\/article>/i.exec(html);
-  if (mainMatch && stripTags(mainMatch[1]).length > 240) {
-    return mainMatch[1];
-  }
-  const bodyMatch = /<body\b[^>]*>([\s\S]*?)<\/body>/i.exec(html);
-  return bodyMatch ? bodyMatch[1] : html;
-}
-
-function htmlToText(html: string): { title: string; text: string } {
-  const titleMatch = /<title[^>]*>([\s\S]*?)<\/title>/i.exec(html);
-  const title = titleMatch ? decodeEntities(titleMatch[1].replace(/<[^>]+>/g, '')).trim() : '';
-
-  let body = selectMainHtml(html)
-    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
-    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
-    .replace(/<noscript[\s\S]*?<\/noscript>/gi, ' ')
-    .replace(/<svg[\s\S]*?<\/svg>/gi, ' ')
-    .replace(/<nav\b[\s\S]*?<\/nav>/gi, ' ')
-    .replace(/<footer\b[\s\S]*?<\/footer>/gi, ' ')
-    .replace(/<!--[\s\S]*?-->/g, ' ');
-
-  // Preserve fenced code blocks before collapsing whitespace.
-  const codeBlocks: string[] = [];
-  body = body.replace(/<pre\b[^>]*>([\s\S]*?)<\/pre>/gi, (_match, inner: string) => {
-    const langMatch = /class=["'][^"']*language-([a-z0-9_-]+)/i.exec(inner);
-    const lang = langMatch ? langMatch[1] : '';
-    const code = decodeEntities(inner.replace(/<[^>]+>/g, '')).replace(/^\n+|\n+$/g, '');
-    const token = `__HIM_CODE_BLOCK_${codeBlocks.length}__`;
-    codeBlocks.push(`\n\`\`\`${lang}\n${code}\n\`\`\`\n`);
-    return token;
-  });
-
-  body = body
-    .replace(/<code\b[^>]*>([\s\S]*?)<\/code>/gi, (_m, inner: string) => {
-      const inline = decodeEntities(inner.replace(/<[^>]+>/g, '')).trim();
-      return inline ? `\`${inline}\`` : '';
-    })
-    .replace(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi, (_m, level: string, inner: string) => {
-      const heading = stripTags(inner);
-      return heading ? `\n\n${'#'.repeat(Number(level))} ${heading}\n` : '\n';
-    })
-    .replace(/<a\b[^>]*href=["']([^"']+)["'][^>]*>([\s\S]*?)<\/a>/gi, (_m, href: string, inner: string) => {
-      const label = stripTags(inner);
-      if (!label) return '';
-      if (/^(javascript:|#)/i.test(href.trim())) return label;
-      return `[${label}](${href.trim()})`;
-    })
-    .replace(/<(br|\/p|\/div|\/li|\/tr|\/section|\/article|\/blockquote)[^>]*>/gi, '\n')
-    .replace(/<li[^>]*>/gi, '\n- ')
-    .replace(/<t[dh][^>]*>/gi, ' | ')
-    .replace(/<[^>]+>/g, ' ');
-
-  body = decodeEntities(body)
-    .replace(/[ \t\u00a0]+/g, ' ')
-    .replace(/\n[ \t]+/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
-
-  for (let i = 0; i < codeBlocks.length; i += 1) {
-    body = body.replace(`__HIM_CODE_BLOCK_${i}__`, codeBlocks[i]);
-  }
-  return { title, text: body.replace(/\n{3,}/g, '\n\n').trim() };
-}
 
 function validateUrl(raw: string): URL {
   let url: URL;

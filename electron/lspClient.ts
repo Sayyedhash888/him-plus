@@ -165,6 +165,50 @@ function killTree(child: ChildProcess | null): void {
   }
 }
 
+/** Hard cap on documentSymbol nesting depth; guards against hostile payloads. */
+export const MAX_SYMBOL_DEPTH = 64;
+
+export function mapDocumentSymbols(raw: unknown): LspSymbol[] {
+  if (!Array.isArray(raw)) return [];
+  const KIND_NAMES: Record<number, string> = {
+    1: 'file', 2: 'module', 3: 'namespace', 4: 'package', 5: 'class',
+    6: 'method', 7: 'property', 8: 'field', 9: 'constructor', 10: 'enum',
+    11: 'interface', 12: 'function', 13: 'variable', 14: 'constant',
+    15: 'string', 16: 'number', 17: 'boolean', 18: 'array', 19: 'object',
+    20: 'key', 21: 'null', 22: 'enumMember', 23: 'struct', 24: 'event',
+    25: 'operator', 26: 'typeParameter',
+  };
+  const out: LspSymbol[] = [];
+  // Cycle detection: a malformed/hostile server can hand back a self-referential
+  // (or shared) `children` graph, which would otherwise recurse without bound.
+  const seen = new Set<unknown>();
+  const visit = (items: any[], container: string | undefined, depth: number) => {
+    if (depth > MAX_SYMBOL_DEPTH) return;
+    for (const item of items) {
+      if (!item || typeof item !== 'object' || typeof item.name !== 'string') continue;
+      if (seen.has(item)) continue;
+      seen.add(item);
+      const rawRange = item.selectionRange ?? item.range ?? item.location?.range;
+      if (rawRange?.start && rawRange?.end) {
+        out.push({
+          name: item.name,
+          kind: KIND_NAMES[item.kind] || 'symbol',
+          range: {
+            start: { line: rawRange.start.line ?? 0, character: rawRange.start.character ?? 0 },
+            end: { line: rawRange.end.line ?? 0, character: rawRange.end.character ?? 0 },
+          },
+          containerName: item.containerName || container,
+        });
+      }
+      if (Array.isArray(item.children)) {
+        visit(item.children, item.name, depth + 1);
+      }
+    }
+  };
+  visit(raw, undefined, 0);
+  return out;
+}
+
 export class LspClient {
   private readonly options: LspClientOptions;
   private child: ChildProcess | null = null;
@@ -309,38 +353,7 @@ export class LspClient {
       const result = await this.request('textDocument/documentSymbol', {
         textDocument: { uri: fileUri(filePath) },
       });
-      if (!Array.isArray(result)) return [];
-      const KIND_NAMES: Record<number, string> = {
-        1: 'file', 2: 'module', 3: 'namespace', 4: 'package', 5: 'class',
-        6: 'method', 7: 'property', 8: 'field', 9: 'constructor', 10: 'enum',
-        11: 'interface', 12: 'function', 13: 'variable', 14: 'constant',
-        15: 'string', 16: 'number', 17: 'boolean', 18: 'array', 19: 'object',
-        20: 'key', 21: 'null', 22: 'enumMember', 23: 'struct', 24: 'event',
-        25: 'operator', 26: 'typeParameter',
-      };
-      const out: LspSymbol[] = [];
-      const visit = (items: any[], container?: string) => {
-        for (const item of items) {
-          if (!item || typeof item !== 'object' || typeof item.name !== 'string') continue;
-          const rawRange = item.selectionRange ?? item.range ?? item.location?.range;
-          if (rawRange?.start && rawRange?.end) {
-            out.push({
-              name: item.name,
-              kind: KIND_NAMES[item.kind] || 'symbol',
-              range: {
-                start: { line: rawRange.start.line ?? 0, character: rawRange.start.character ?? 0 },
-                end: { line: rawRange.end.line ?? 0, character: rawRange.end.character ?? 0 },
-              },
-              containerName: item.containerName || container,
-            });
-          }
-          if (Array.isArray(item.children)) {
-            visit(item.children, item.name);
-          }
-        }
-      };
-      visit(result);
-      return out;
+      return mapDocumentSymbols(result);
     } catch {
       return [];
     }
