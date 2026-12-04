@@ -259,7 +259,13 @@ export default function App() {
       if (mod && !event.shiftKey && event.key.toLowerCase() === 'p') {
         event.preventDefault();
         event.stopPropagation();
-        useCoreStore.getState().setQuickOpen(true);
+        useCoreStore.getState().setQuickOpen(true, '');
+        return;
+      }
+      if (mod && event.shiftKey && event.key.toLowerCase() === 'p') {
+        event.preventDefault();
+        event.stopPropagation();
+        useCoreStore.getState().setQuickOpen(true, '>');
         return;
       }
       if (mod && event.key.toLowerCase() === 's') {

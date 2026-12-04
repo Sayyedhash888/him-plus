@@ -278,6 +278,30 @@ export class RendererAgentHost extends InMemoryAgentHost {
   ): void {
     useSessionStore.getState().upsertArtifact(sessionId, artifact);
   }
+
+  override createSubagentSession(
+    parentSessionId: string,
+    opts: { title: string; permission: PermissionMode; model?: string },
+  ): AgentSession | null {
+    const parent = this.getSession(parentSessionId);
+    if (!parent) return null;
+    const store = useSessionStore.getState();
+    const prevActive = store.activeId;
+    const child = store.createSession({
+      workspaceRoot: parent.workspaceRoot,
+      title: opts.title,
+      worktree: parent.worktree,
+      branch: parent.branch,
+      model: parent.model,
+      permission: opts.permission,
+      backend: 'him',
+    });
+    // Keep the user focused on the parent session instead of jumping tabs.
+    if (prevActive && useSessionStore.getState().activeId !== prevActive) {
+      store.setActive(prevActive);
+    }
+    return child;
+  }
 }
 
 /** Convenience for the app bootstrap. */

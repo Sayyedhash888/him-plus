@@ -300,6 +300,58 @@ export async function searchWorkspace(
   return { matches, truncated, filesScanned, elapsedMs: Date.now() - started };
 }
 
+export async function replaceInWorkspace(
+  root: string,
+  options: { query: string; replace: string; regex?: boolean; caseSensitive?: boolean },
+): Promise<{ filesChanged: number; replacements: number; changedPaths: string[] }> {
+  const resolvedRoot = guardPath(assertString(root, 'Workspace root'));
+  const query = options.query || '';
+  if (!query) throw new Error('Search query is required.');
+  const flags = options.caseSensitive ? 'g' : 'gi';
+  const pattern = options.regex
+    ? new RegExp(query, flags)
+    : new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), flags);
+
+  const searchResult = await searchWorkspace(resolvedRoot, {
+    query,
+    regex: options.regex,
+    caseSensitive: options.caseSensitive,
+    maxResults: 2000,
+  });
+  const uniquePaths = [...new Set(searchResult.matches.map((m) => m.path))];
+  let filesChanged = 0;
+  let replacements = 0;
+  const changedPaths: string[] = [];
+
+  for (const absPath of uniquePaths) {
+    try {
+      const buf = await fs.readFile(absPath);
+      if (buf.byteLength > MAX_SEARCH_FILE_BYTES || isProbablyBinary(buf)) continue;
+      const text = buf.toString('utf8');
+      let fileCount = 0;
+      const next = text.replace(pattern, (...args) => {
+        fileCount += 1;
+        if (options.regex) {
+          return options.replace.replace(/\$(\d+)/g, (_m, group: string) => {
+            const idx = Number(group);
+            return typeof args[idx] === 'string' ? args[idx] : '';
+          });
+        }
+        return options.replace;
+      });
+      if (fileCount > 0 && next !== text) {
+        await fs.writeFile(absPath, next, 'utf8');
+        filesChanged += 1;
+        replacements += fileCount;
+        changedPaths.push(absPath);
+      }
+    } catch {
+      // Skip unreadable/locked files.
+    }
+  }
+  return { filesChanged, replacements, changedPaths };
+}
+
 export function registerFsIpc(): void {
   ipcMain.handle('fs:readDir', (_event, dirPath: string) => readDirectory(dirPath));
   ipcMain.handle('fs:readFile', (_event, filePath: string) => readTextFile(filePath));
@@ -363,6 +415,14 @@ export function registerFsIpc(): void {
       root: string,
       options: { query: string; regex?: boolean; caseSensitive?: boolean; maxResults?: number },
     ) => searchWorkspace(root, options),
+  );
+  ipcMain.handle(
+    'search:replace',
+    (
+      _event,
+      root: string,
+      options: { query: string; replace: string; regex?: boolean; caseSensitive?: boolean },
+    ) => replaceInWorkspace(root, options),
   );
 }
 

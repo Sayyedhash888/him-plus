@@ -452,4 +452,35 @@ export class InMemoryAgentHost implements AgentHost {
     });
     this.applied.push({ kind: 'upsertArtifact', sessionId, detail: artifact.id });
   }
+
+  createSubagentSession(
+    parentSessionId: string,
+    opts: { title: string; permission: PermissionMode; model?: string },
+  ): AgentSession | null {
+    const parent = this.sessions.get(parentSessionId);
+    if (!parent) return null;
+    const id = `sub-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+    const now = Date.now();
+    const child: AgentSession = {
+      id,
+      title: opts.title,
+      backend: 'him',
+      workspaceRoot: parent.workspaceRoot,
+      worktree: parent.worktree,
+      branch: parent.branch,
+      model: parent.model,
+      permission: opts.permission,
+      status: 'queued',
+      createdAt: now,
+      updatedAt: now,
+      messages: [],
+      changes: [],
+      artifacts: [],
+      terminalRuns: [],
+      tokens: { input: 0, output: 0 },
+    };
+    this.sessions.set(id, child);
+    this.applied.push({ kind: 'createSubagentSession', sessionId: parentSessionId, detail: id });
+    return child;
+  }
 }

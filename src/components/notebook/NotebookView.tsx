@@ -15,10 +15,16 @@ import {
   Trash2,
   Type,
 } from 'lucide-react';
-import type { NotebookCell, NotebookDataFrame, NotebookOutput } from '@shared/types';
+import type {
+  NotebookCell,
+  NotebookDataFrame,
+  NotebookKernelOption,
+  NotebookOutput,
+} from '@shared/types';
 import type { EditorTab } from '../../types';
 import { him, cleanErrorMessage } from '../../lib/bridge';
 import { askAgent } from '../../lib/actions';
+import { useCoreStore } from '../../store/core';
 import { useEditorStore } from '../../store/editor';
 import { useConfigStore } from '../../store/config';
 import { toast } from '../../store/toast';
@@ -64,7 +70,13 @@ function plainTextOf(output: NotebookOutput): string {
   return '';
 }
 
-function OutputView({ output }: { output: NotebookOutput }) {
+function OutputView({
+  output,
+  onAskError,
+}: {
+  output: NotebookOutput;
+  onAskError?: (mode: 'fix' | 'explain', traceback: string) => void;
+}) {
   if (output.type === 'stream') {
     return (
       <pre
@@ -78,12 +90,35 @@ function OutputView({ output }: { output: NotebookOutput }) {
     );
   }
   if (output.type === 'error') {
+    const cleanTrace = (
+      output.traceback && output.traceback.length > 0
+        ? output.traceback.join('\n')
+        : `${output.ename || 'Error'}: ${output.evalue || ''}`
+    ).replace(/\u001b\[[0-9;]*m/g, '');
     return (
-      <pre className="thin-scrollbar max-h-[240px] overflow-auto whitespace-pre-wrap rounded border border-coral/25 bg-coral-deep/15 px-2.5 py-1.5 font-mono text-[9.5px] leading-relaxed text-coral-soft">
-        {(output.traceback && output.traceback.length > 0
-          ? output.traceback.join('\n')
-          : `${output.ename || 'Error'}: ${output.evalue || ''}`).replace(/\u001b\[[0-9;]*m/g, '')}
-      </pre>
+      <div className="space-y-1">
+        <pre className="thin-scrollbar max-h-[240px] overflow-auto whitespace-pre-wrap rounded border border-coral/25 bg-coral-deep/15 px-2.5 py-1.5 font-mono text-[9.5px] leading-relaxed text-coral-soft">
+          {cleanTrace}
+        </pre>
+        {onAskError && (
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={() => onAskError('fix', cleanTrace)}
+              className="flex h-5 items-center gap-1 rounded border border-accent/30 bg-accent/10 px-2 text-[9px] text-accent-soft transition-colors hover:bg-accent/20"
+              title="Ask HIM Agent to diagnose and fix this cell error"
+            >
+              <Bot size={10} /> Fix with AI
+            </button>
+            <button
+              onClick={() => onAskError('explain', cleanTrace)}
+              className="flex h-5 items-center gap-1 rounded border border-line px-2 text-[9px] text-mist-dim transition-colors hover:text-mist"
+              title="Ask HIM Agent to explain this traceback"
+            >
+              Explain traceback
+            </button>
+          </div>
+        )}
+      </div>
     );
   }
   const data = output.data || {};
@@ -137,6 +172,10 @@ export function NotebookView({ tab }: { tab: EditorTab }) {
   const [runningCellId, setRunningCellId] = useState<string | null>(null);
   const [runningAll, setRunningAll] = useState(false);
   const [kernel, setKernel] = useState<'jupyter' | 'exec' | 'unknown'>('unknown');
+  const [kernels, setKernels] = useState<NotebookKernelOption[]>([]);
+  const [selectedPython, setSelectedPython] = useState<string>('');
+  const [switchingKernel, setSwitchingKernel] = useState(false);
+  const workspace = useCoreStore((state) => state.workspace);
   const [editingMarkdown, setEditingMarkdown] = useState<Record<string, boolean>>({});
   const [durations, setDurations] = useState<Record<string, number>>({});
   const runAllRef = useRef(false);
@@ -197,7 +236,29 @@ export function NotebookView({ tab }: { tab: EditorTab }) {
       .status(tab.path)
       .then((status) => setKernel(status.kernel))
       .catch(() => undefined);
-  }, [tab.path]);
+    void him.nb
+      .listKernels(workspace || undefined)
+      .then((list) => {
+        setKernels(list);
+        if (list.length > 0 && !selectedPython) setSelectedPython(list[0].pythonPath);
+      })
+      .catch(() => undefined);
+  }, [tab.path, workspace]);
+
+  const switchKernel = async (pythonPath: string) => {
+    setSelectedPython(pythonPath);
+    setSwitchingKernel(true);
+    try {
+      const result = await him.nb.selectKernel(tab.path, pythonPath);
+      setKernel(result.kernel);
+      const label = kernels.find((k) => k.pythonPath === pythonPath)?.label || pythonPath;
+      toast('success', `Switched notebook kernel to ${label} (${result.kernel}).`, 'Notebook');
+    } catch (error) {
+      toast('error', cleanErrorMessage(error), 'Kernel switch failed');
+    } finally {
+      setSwitchingKernel(false);
+    }
+  };
 
   // Debounced auto-save: notebook edits persist without an explicit Ctrl+S.
   useEffect(() => {
@@ -503,6 +564,21 @@ export function NotebookView({ tab }: { tab: EditorTab }) {
         >
           {kernel === 'jupyter' ? 'Jupyter' : kernel === 'exec' ? 'Python (fallback)' : 'Kernel'}
         </span>
+        {kernels.length > 0 && (
+          <select
+            value={selectedPython}
+            disabled={switchingKernel}
+            onChange={(event) => void switchKernel(event.target.value)}
+            className="h-6 max-w-[190px] truncate rounded border border-line bg-ink-950 px-1.5 font-mono text-[9px] text-mist-dim outline-none focus:border-accent/60 disabled:opacity-50"
+            title="Select Python environment / Jupyter kernel"
+          >
+            {kernels.map((k) => (
+              <option key={k.id} value={k.pythonPath}>
+                {k.label}
+              </option>
+            ))}
+          </select>
+        )}
         {frameNames.length > 0 && (
           <button
             onClick={() => {
@@ -688,7 +764,18 @@ export function NotebookView({ tab }: { tab: EditorTab }) {
               {cell.outputs.length > 0 && (
                 <div className="mt-2 space-y-1 border-t border-line/50 pt-2">
                   {cell.outputs.map((output, outputIndex) => (
-                    <OutputView key={`${cell.id}-${outputIndex}`} output={output} />
+                    <OutputView
+                      key={`${cell.id}-${outputIndex}`}
+                      output={output}
+                      onAskError={(mode, traceback) => {
+                        const action =
+                          mode === 'fix'
+                            ? `Fix the error in cell ${index + 1} of \`${tab.name}\` and explain what caused it.`
+                            : `Explain this traceback from cell ${index + 1} of \`${tab.name}\` and how to resolve it.`;
+                        const prompt = `${action}\n\nCell code:\n\`\`\`python\n${cell.source}\n\`\`\`\n\nTraceback:\n\`\`\`\n${traceback.slice(0, 4000)}\n\`\`\``;
+                        void askAgent(prompt);
+                      }}
+                    />
                   ))}
                 </div>
               )}

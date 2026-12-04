@@ -12,13 +12,14 @@ import { loadMcpTools } from '../mcp';
 import { detectPlanArtifact, expandPromptMentions, summarizeSessionLocally } from './context';
 import { parseFallbackToolCalls } from './fallback';
 import { streamChat } from './llmClient';
-import { buildApiMessages, buildSystemPrompt } from './prompts';
+import { buildApiMessages, buildSystemPrompt, type ProjectRulesContext } from './prompts';
 import { ThinkTagParser } from './thinking';
 import {
   approvalPolicy,
   describeToolCall,
   executeTool,
   isDestructiveCommand,
+  registerSubagentTurnRunner,
   toolsForPermission,
 } from './tools';
 
@@ -36,6 +37,34 @@ const activeRuns = new Map<string, ActiveRun>();
 const pendingPrompts = new Map<string, QueuedPrompt[]>();
 const sessionGrants = new Map<string, Set<string>>();
 const MAX_QUEUED_PROMPTS = 8;
+const PROJECT_RULES_CANDIDATES = ['.him/rules.md', 'AGENTS.md', 'CLAUDE.md'];
+const MAX_PROJECT_RULES_CHARS = 12_000;
+
+async function loadProjectRules(workspaceRoot: string): Promise<ProjectRulesContext | null> {
+  if (!workspaceRoot) return null;
+  try {
+    const fsApi = (globalThis as { him?: typeof him }).him?.fs;
+    if (!fsApi) return null;
+    const sep = workspaceRoot.includes('\\') ? '\\' : '/';
+    const base = workspaceRoot.replace(/[\\/]+$/, '');
+    for (const rel of PROJECT_RULES_CANDIDATES) {
+      const abs = `${base}${sep}${rel.replaceAll('/', sep)}`;
+      if (!(await fsApi.exists(abs))) continue;
+      const result = await fsApi.readFile(abs);
+      if (result.binary || !result.content.trim()) continue;
+      const content =
+        result.content.length > MAX_PROJECT_RULES_CHARS
+          ? `${result.content.slice(0, MAX_PROJECT_RULES_CHARS)}\n\n[... truncated ...]`
+          : result.content;
+      return { source: rel, content };
+    }
+  } catch {
+    // Missing bridge in headless tests or unreadable file — skip silently.
+  }
+  return null;
+}
+
+registerSubagentTurnRunner((childId, prompt) => sendPrompt(childId, prompt));
 
 /**
  * Session-scoped "always allow" grants. Destructive shell commands are never
@@ -578,6 +607,7 @@ async function runAgentLoop(
     // the open-tab list and the active file. The host returns raw paths and the
     // loop relativises them, so both hosts share one implementation of the rule.
     const workspace = getAgentHost().getWorkspaceContext(session.workspaceRoot);
+    const projectRules = await loadProjectRules(session.workspaceRoot);
     const openTabs = workspace.openTabs.map((tab) =>
       relativeTo(session.workspaceRoot, tab),
     );
@@ -592,6 +622,7 @@ async function runAgentLoop(
       activeFile: workspace.activeFile
         ? relativeTo(session.workspaceRoot, workspace.activeFile)
         : null,
+      projectRules,
     });
     const localTools = toolsForPermission(session.permission);
     const mcpTools: LlmToolSchema[] =

@@ -5,7 +5,16 @@ import { callMcpTool, isMcpToolName } from '../mcp';
 import { changeStat } from '../diff';
 import { workspacePath } from '../paths';
 import { uid } from '../utils';
+import { withFileLease } from './fileLeases';
 import { getAgentHost } from './host';
+
+type SubagentTurnRunner = (sessionId: string, prompt: string) => Promise<void>;
+let subagentTurnRunner: SubagentTurnRunner | null = null;
+const spawnedSubagents = new Map<string, string[]>();
+
+export function registerSubagentTurnRunner(runner: SubagentTurnRunner): void {
+  subagentTurnRunner = runner;
+}
 
 const READ_TOOL_NAMES = [
   'read_file',
@@ -18,7 +27,14 @@ const READ_TOOL_NAMES = [
   'git_diff',
   'git_log',
   'get_diagnostics',
+  'lsp_definition',
+  'lsp_references',
+  'lsp_symbols',
   'read_notebook',
+  'spawn_subagent',
+  'list_subagents',
+  'read_background_process',
+  'list_background_processes',
 ];
 const ALL_TOOL_NAMES = [
   ...READ_TOOL_NAMES,
@@ -29,6 +45,8 @@ const ALL_TOOL_NAMES = [
   'git_commit',
   'run_notebook_cell',
   'run_terminal_command',
+  'start_background_process',
+  'stop_background_process',
 ];
 
 const TOOL_SCHEMAS: LlmToolSchema[] = [
@@ -304,6 +322,137 @@ const TOOL_SCHEMAS: LlmToolSchema[] = [
         },
         required: ['conversation_id'],
       },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'spawn_subagent',
+      description:
+        'Delegate a focused sub-task to a fresh child agent session in the same workspace and await its result. Defaults to read-only plan mode; cannot exceed the parent session permission mode.',
+      parameters: {
+        type: 'object',
+        properties: {
+          title: { type: 'string', description: 'Short descriptive title for the subagent.' },
+          prompt: { type: 'string', description: 'Clear, self-contained task prompt for the subagent.' },
+          permission: {
+            type: 'string',
+            enum: ['plan', 'review', 'auto'],
+            description: 'Optional permission mode (defaults to plan; capped by parent permission).',
+          },
+        },
+        required: ['title', 'prompt'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'list_subagents',
+      description: 'List subagent sessions spawned by the current session and their status.',
+      parameters: { type: 'object', properties: {}, required: [] },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'lsp_definition',
+      description:
+        'Resolve the definition location(s) of a symbol at a 1-based line and column using the workspace language server. Read-only.',
+      parameters: {
+        type: 'object',
+        properties: {
+          path: { type: 'string', description: 'Workspace-relative file path.' },
+          line: { type: 'integer', description: '1-based line number.' },
+          character: { type: 'integer', description: '1-based column number.' },
+        },
+        required: ['path', 'line', 'character'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'lsp_references',
+      description:
+        'Find all references to a symbol at a 1-based line and column using the workspace language server. Read-only.',
+      parameters: {
+        type: 'object',
+        properties: {
+          path: { type: 'string', description: 'Workspace-relative file path.' },
+          line: { type: 'integer', description: '1-based line number.' },
+          character: { type: 'integer', description: '1-based column number.' },
+        },
+        required: ['path', 'line', 'character'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'lsp_symbols',
+      description:
+        'List document symbols (classes, functions, methods, interfaces, etc.) in a file using the workspace language server. Read-only.',
+      parameters: {
+        type: 'object',
+        properties: {
+          path: { type: 'string', description: 'Workspace-relative file path.' },
+        },
+        required: ['path'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'start_background_process',
+      description:
+        'Start a long-running command in the background (e.g. a dev server or watcher) and return its process id. Use read_background_process to inspect output and stop_background_process to terminate it.',
+      parameters: {
+        type: 'object',
+        properties: {
+          command: { type: 'string', description: 'Shell command to launch.' },
+          cwd: { type: 'string', description: 'Optional workspace-relative working directory.' },
+        },
+        required: ['command'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'read_background_process',
+      description: 'Read recent stdout/stderr output and status of a background process.',
+      parameters: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: 'Background process id returned by start_background_process.' },
+          tail_chars: { type: 'integer', description: 'Maximum trailing characters to return (default 20000).' },
+        },
+        required: ['id'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'stop_background_process',
+      description: 'Terminate a running background process.',
+      parameters: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: 'Background process id.' },
+        },
+        required: ['id'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'list_background_processes',
+      description: 'List all background processes started in this session/app.',
+      parameters: { type: 'object', properties: {}, required: [] },
     },
   },
   {
@@ -758,31 +907,33 @@ export async function executeTool(input: {
     if (args.content.length > 1_200_000) {
       throw new Error('Refusing to write more than 1.2 MB in one tool call.');
     }
-    const before = await readExisting(resolved.abs);
-    const after = args.content;
-    if (before === after) {
+    return withFileLease(resolved.abs, signal, async () => {
+      const before = await readExisting(resolved.abs);
+      const after = args.content as string;
+      if (before === after) {
+        return {
+          output: `${resolved.rel} already has this content. No write performed.`,
+          isError: false,
+          meta: { path: resolved.rel, added: 0, removed: 0 },
+        };
+      }
+      await him.fs.writeFile(resolved.abs, after);
+      refreshAfterWrite(resolved.abs);
+      const meta = describeWriteMeta(resolved.rel, before, after);
       return {
-        output: `${resolved.rel} already has this content. No write performed.`,
+        output: `Wrote ${resolved.rel} (${after.length} chars, +${meta.added} −${meta.removed}). The change is pending review in the Changes inspector.`,
         isError: false,
-        meta: { path: resolved.rel, added: 0, removed: 0 },
+        change: {
+          path: resolved.rel,
+          absPath: resolved.abs,
+          before,
+          after,
+          added: meta.added || 0,
+          removed: meta.removed || 0,
+        },
+        meta,
       };
-    }
-    await him.fs.writeFile(resolved.abs, after);
-    refreshAfterWrite(resolved.abs);
-    const meta = describeWriteMeta(resolved.rel, before, after);
-    return {
-      output: `Wrote ${resolved.rel} (${after.length} chars, +${meta.added} −${meta.removed}). The change is pending review in the Changes inspector.`,
-      isError: false,
-      change: {
-        path: resolved.rel,
-        absPath: resolved.abs,
-        before,
-        after,
-        added: meta.added || 0,
-        removed: meta.removed || 0,
-      },
-      meta,
-    };
+    });
   }
 
   if (name === 'apply_patch') {
@@ -791,51 +942,53 @@ export async function executeTool(input: {
     const newString = str(args, 'new_string');
     const replaceAll = args.replace_all === true;
     if (!oldString) throw new Error('"old_string" cannot be empty.');
-    const before = await readExisting(resolved.abs);
-    if (!before) throw new Error(`${resolved.rel} does not exist or is empty. Use write_file to create it.`);
-    let search = oldString;
-    let replacement = newString;
-    if (!before.includes(search) && before.includes('\r\n')) {
-      search = oldString.replace(/\r?\n/g, '\r\n');
-      replacement = newString.replace(/\r?\n/g, '\r\n');
-    }
-    if (!before.includes(search)) {
-      throw new Error(
-        `Patch failed: old_string was not found in ${resolved.rel}. Read the file again and match the exact text, including whitespace.`,
-      );
-    }
-    const occurrences = before.split(search).length - 1;
-    if (occurrences > 1 && !replaceAll) {
-      throw new Error(
-        `old_string appears ${occurrences} times. Provide more surrounding context or set replace_all=true.`,
-      );
-    }
-    const after = replaceAll
-      ? before.split(search).join(replacement)
-      : before.replace(search, replacement);
-    if (after === before) {
+    return withFileLease(resolved.abs, signal, async () => {
+      const before = await readExisting(resolved.abs);
+      if (!before) throw new Error(`${resolved.rel} does not exist or is empty. Use write_file to create it.`);
+      let search = oldString;
+      let replacement = newString;
+      if (!before.includes(search) && before.includes('\r\n')) {
+        search = oldString.replace(/\r?\n/g, '\r\n');
+        replacement = newString.replace(/\r?\n/g, '\r\n');
+      }
+      if (!before.includes(search)) {
+        throw new Error(
+          `Patch failed: old_string was not found in ${resolved.rel}. Read the file again and match the exact text, including whitespace.`,
+        );
+      }
+      const occurrences = before.split(search).length - 1;
+      if (occurrences > 1 && !replaceAll) {
+        throw new Error(
+          `old_string appears ${occurrences} times. Provide more surrounding context or set replace_all=true.`,
+        );
+      }
+      const after = replaceAll
+        ? before.split(search).join(replacement)
+        : before.replace(search, replacement);
+      if (after === before) {
+        return {
+          output: `No change produced for ${resolved.rel}.`,
+          isError: false,
+          meta: { path: resolved.rel, added: 0, removed: 0 },
+        };
+      }
+      await him.fs.writeFile(resolved.abs, after);
+      refreshAfterWrite(resolved.abs);
+      const meta = describeWriteMeta(resolved.rel, before, after);
       return {
-        output: `No change produced for ${resolved.rel}.`,
+        output: `Patched ${resolved.rel} (${replaceAll ? occurrences : 1} replacement(s), +${meta.added} −${meta.removed}). The change is pending review.`,
         isError: false,
-        meta: { path: resolved.rel, added: 0, removed: 0 },
+        change: {
+          path: resolved.rel,
+          absPath: resolved.abs,
+          before,
+          after,
+          added: meta.added || 0,
+          removed: meta.removed || 0,
+        },
+        meta,
       };
-    }
-    await him.fs.writeFile(resolved.abs, after);
-    refreshAfterWrite(resolved.abs);
-    const meta = describeWriteMeta(resolved.rel, before, after);
-    return {
-      output: `Patched ${resolved.rel} (${replaceAll ? occurrences : 1} replacement(s), +${meta.added} −${meta.removed}). The change is pending review.`,
-      isError: false,
-      change: {
-        path: resolved.rel,
-        absPath: resolved.abs,
-        before,
-        after,
-        added: meta.added || 0,
-        removed: meta.removed || 0,
-      },
-      meta,
-    };
+    });
   }
 
   if (name === 'run_terminal_command') {
@@ -954,16 +1107,18 @@ export async function executeTool(input: {
   if (name === 'delete_path') {
     const resolved = workspacePath(root, str(args, 'path'));
     if (!resolved.rel) throw new Error('Refusing to delete the workspace root.');
-    if (!(await him.fs.exists(resolved.abs))) {
-      throw new Error(`${resolved.rel} does not exist.`);
-    }
-    await him.fs.trash(resolved.abs);
-    getAgentHost().refreshAfterFileChange(resolved.abs, true);
-    return {
-      output: `Moved ${resolved.rel} to the OS recycle bin.`,
-      isError: false,
-      meta: { path: resolved.rel },
-    };
+    return withFileLease(resolved.abs, signal, async () => {
+      if (!(await him.fs.exists(resolved.abs))) {
+        throw new Error(`${resolved.rel} does not exist.`);
+      }
+      await him.fs.trash(resolved.abs);
+      getAgentHost().refreshAfterFileChange(resolved.abs, true);
+      return {
+        output: `Moved ${resolved.rel} to the OS recycle bin.`,
+        isError: false,
+        meta: { path: resolved.rel },
+      };
+    });
   }
 
   if (name === 'move_path') {
@@ -972,15 +1127,180 @@ export async function executeTool(input: {
     if (!from.rel || !to.rel) {
       throw new Error('Both paths must point at files or directories inside the workspace.');
     }
-    if (!(await him.fs.exists(from.abs))) throw new Error(`${from.rel} does not exist.`);
-    if (await him.fs.exists(to.abs)) throw new Error(`${to.rel} already exists.`);
-    await him.fs.rename(from.abs, to.abs);
-    refreshAfterWrite(to.abs);
+    return withFileLease([from.abs, to.abs], signal, async () => {
+      if (!(await him.fs.exists(from.abs))) throw new Error(`${from.rel} does not exist.`);
+      if (await him.fs.exists(to.abs)) throw new Error(`${to.rel} already exists.`);
+      await him.fs.rename(from.abs, to.abs);
+      refreshAfterWrite(to.abs);
+      return {
+        output: `Moved ${from.rel} → ${to.rel}.`,
+        isError: false,
+        meta: { path: to.rel },
+      };
+    });
+  }
+
+  if (name === 'spawn_subagent') {
+    const title = str(args, 'title').trim();
+    const prompt = str(args, 'prompt').trim();
+    if (!title || !prompt) throw new Error('Both title and prompt are required.');
+    const host = getAgentHost();
+    if (!host.createSubagentSession || !subagentTurnRunner) {
+      return {
+        output: 'Subagent spawning is not available in this host.',
+        isError: true,
+        meta: { query: title },
+      };
+    }
+    const order: Record<PermissionMode, number> = { plan: 0, review: 1, auto: 2 };
+    const requested = (optionalStr(args, 'permission') as PermissionMode | undefined) || 'plan';
+    const validRequested: PermissionMode =
+      requested === 'plan' || requested === 'review' || requested === 'auto' ? requested : 'plan';
+    const effectivePermission: PermissionMode =
+      order[validRequested] <= order[session.permission] ? validRequested : session.permission;
+    const child = host.createSubagentSession(session.id, {
+      title,
+      permission: effectivePermission,
+    });
+    if (!child) {
+      return {
+        output: 'Failed to create subagent session.',
+        isError: true,
+        meta: { query: title },
+      };
+    }
+    const children = spawnedSubagents.get(session.id) || [];
+    children.push(child.id);
+    spawnedSubagents.set(session.id, children);
+
+    await subagentTurnRunner(child.id, prompt);
+    const finished = host.getSession(child.id);
+    const lastAssistant = [...(finished?.messages || [])]
+      .reverse()
+      .find((entry) => entry.role === 'assistant' && entry.content.trim());
+    const status = finished?.status || 'unknown';
+    const summary = lastAssistant?.content.trim() || finished?.error || '(no response)';
     return {
-      output: `Moved ${from.rel} → ${to.rel}.`,
-      isError: false,
-      meta: { path: to.rel },
+      output: clipToolOutput(
+        `Subagent "${title}" (${child.id}, mode=${effectivePermission}, status=${status})\n\n${summary}`,
+      ),
+      isError: status === 'error',
+      meta: { query: title },
     };
+  }
+
+  if (name === 'list_subagents') {
+    const host = getAgentHost();
+    const ids = spawnedSubagents.get(session.id) || [];
+    if (ids.length === 0) {
+      return { output: 'No subagents spawned by this session.', isError: false, meta: {} };
+    }
+    const lines = ids.map((id) => {
+      const child = host.getSession(id);
+      if (!child) return `- ${id}: (removed)`;
+      return `- ${child.title} (${id}): status=${child.status}, permission=${child.permission}, messages=${child.messages.length}`;
+    });
+    return { output: lines.join('\n'), isError: false, meta: {} };
+  }
+
+  if (name === 'lsp_definition' || name === 'lsp_references') {
+    const resolved = workspacePath(root, str(args, 'path'));
+    const line = positiveInt(args.line) || 1;
+    const character = positiveInt(args.character) || 1;
+    const locations =
+      name === 'lsp_definition'
+        ? await him.lsp.definition(resolved.abs, line, character)
+        : await him.lsp.references(resolved.abs, line, character);
+    if (locations.length === 0) {
+      return {
+        output: `No ${name === 'lsp_definition' ? 'definition' : 'references'} found at ${resolved.rel}:${line}:${character}.`,
+        isError: false,
+        meta: { path: resolved.rel },
+      };
+    }
+    const formatted = locations.slice(0, 100).map((loc) => {
+      let rel = loc.path;
+      try {
+        rel = workspacePath(root, loc.path).rel || loc.path;
+      } catch {
+        // keep absolute path if outside workspace (e.g. stdlib/node_modules)
+      }
+      return `${rel}:${loc.range.start.line + 1}:${loc.range.start.character + 1}`;
+    });
+    return {
+      output: clipToolOutput(formatted.join('\n')),
+      isError: false,
+      meta: { path: resolved.rel },
+    };
+  }
+
+  if (name === 'lsp_symbols') {
+    const resolved = workspacePath(root, str(args, 'path'));
+    const symbols = await him.lsp.documentSymbols(resolved.abs);
+    if (symbols.length === 0) {
+      return {
+        output: `No symbols returned by language server for ${resolved.rel}.`,
+        isError: false,
+        meta: { path: resolved.rel },
+      };
+    }
+    const lines = symbols.slice(0, 300).map((sym) => {
+      const scope = sym.containerName ? ` (${sym.containerName})` : '';
+      return `L${sym.range.start.line + 1}: [${sym.kind}] ${sym.name}${scope}`;
+    });
+    return {
+      output: clipToolOutput(`${resolved.rel} — ${symbols.length} symbol(s)\n\n${lines.join('\n')}`),
+      isError: false,
+      meta: { path: resolved.rel },
+    };
+  }
+
+  if (name === 'start_background_process') {
+    const command = str(args, 'command').trim();
+    if (!command) throw new Error('Command is empty.');
+    const cwdResolution = workspacePath(root, optionalStr(args, 'cwd') || '.');
+    const info = await him.exec.startBg(command, cwdResolution.abs);
+    return {
+      output: `Started background process ${info.id}\nCommand: ${info.command}\nCwd: ${cwdResolution.rel || '.'}`,
+      isError: false,
+      meta: { command, path: cwdResolution.rel || '.' },
+    };
+  }
+
+  if (name === 'read_background_process') {
+    const id = str(args, 'id').trim();
+    const tailChars = positiveInt(args.tail_chars) || 20_000;
+    const res = await him.exec.readBg(id, tailChars);
+    const status = res.running ? 'running' : `exited (${res.code ?? 'unknown'})`;
+    return {
+      output: clipToolOutput(
+        `Process ${res.id} — ${status}${res.truncated ? ' (tail)' : ''}\n\n${stripAnsi(res.output) || '(no output yet)'}`,
+      ),
+      isError: false,
+      meta: { query: id },
+    };
+  }
+
+  if (name === 'stop_background_process') {
+    const id = str(args, 'id').trim();
+    const ok = await him.exec.stopBg(id);
+    return {
+      output: ok ? `Stopped background process ${id}.` : `Background process ${id} was not found.`,
+      isError: !ok,
+      meta: { query: id },
+    };
+  }
+
+  if (name === 'list_background_processes') {
+    const list = await him.exec.listBg();
+    if (list.length === 0) {
+      return { output: 'No background processes running or recorded.', isError: false, meta: {} };
+    }
+    const lines = list.map(
+      (p) =>
+        `- ${p.id}: ${p.running ? 'running' : `exited(${p.code ?? '?'})`} | ${p.command} (${p.outputBytes} bytes)`,
+    );
+    return { output: lines.join('\n'), isError: false, meta: {} };
   }
 
   if (name === 'read_notebook') {

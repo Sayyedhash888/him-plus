@@ -10,6 +10,7 @@ import type {
   LspLocation,
   LspServerStatus,
   LspStatus,
+  LspSymbol,
 } from '../shared/types';
 import { LspClient } from './lspClient';
 
@@ -305,19 +306,73 @@ export async function lspHover(
   });
 }
 
+function inferLanguageId(filePath: string): string {
+  const ext = path.extname(filePath).toLowerCase();
+  if (ext === '.ts' || ext === '.mts' || ext === '.cts') return 'typescript';
+  if (ext === '.tsx') return 'typescriptreact';
+  if (ext === '.js' || ext === '.mjs' || ext === '.cjs') return 'javascript';
+  if (ext === '.jsx') return 'javascriptreact';
+  if (ext === '.py') return 'python';
+  if (ext === '.rs') return 'rust';
+  if (ext === '.go') return 'go';
+  if (ext === '.c') return 'c';
+  if (ext === '.cpp' || ext === '.cc' || ext === '.cxx' || ext === '.hpp' || ext === '.h') {
+    return 'cpp';
+  }
+  return '';
+}
+
+async function ensureDocumentOpen(filePath: string): Promise<LspClient | null> {
+  let document = openDocuments.get(filePath);
+  if (!document) {
+    const languageId = inferLanguageId(filePath);
+    if (!languageId) return null;
+    try {
+      const stat = fs.statSync(filePath);
+      if (!stat.isFile() || stat.size > 1024 * 1024) return null;
+      const text = fs.readFileSync(filePath, 'utf8');
+      document = { path: filePath, languageId, text, version: 1 };
+      openDocuments.set(filePath, document);
+      const client = await ensureServer(languageId);
+      client?.didOpen(filePath, languageId, text);
+      return client;
+    } catch {
+      return null;
+    }
+  }
+  return ensureServer(document.languageId);
+}
+
 export async function lspDefinition(
   filePath: string,
   line: number,
   character: number,
 ): Promise<LspLocation[]> {
-  const document = openDocuments.get(filePath);
-  if (!document) return [];
-  const client = await ensureServer(document.languageId);
+  const client = await ensureDocumentOpen(filePath);
   if (!client) return [];
   return client.definition(filePath, {
     line: Math.max(0, line - 1),
     character: Math.max(0, character - 1),
   });
+}
+
+export async function lspReferences(
+  filePath: string,
+  line: number,
+  character: number,
+): Promise<LspLocation[]> {
+  const client = await ensureDocumentOpen(filePath);
+  if (!client) return [];
+  return client.references(filePath, {
+    line: Math.max(0, line - 1),
+    character: Math.max(0, character - 1),
+  });
+}
+
+export async function lspDocumentSymbols(filePath: string): Promise<LspSymbol[]> {
+  const client = await ensureDocumentOpen(filePath);
+  if (!client) return [];
+  return client.documentSymbols(filePath);
 }
 
 export function disposeLsp(): void {
@@ -347,5 +402,13 @@ export function registerLspIpc(): void {
     'lsp:definition',
     (_event, path: string, line: number, character: number) =>
       lspDefinition(path, line, character),
+  );
+  ipcMain.handle(
+    'lsp:references',
+    (_event, path: string, line: number, character: number) =>
+      lspReferences(path, line, character),
+  );
+  ipcMain.handle('lsp:documentSymbols', (_event, path: string) =>
+    lspDocumentSymbols(path),
   );
 }

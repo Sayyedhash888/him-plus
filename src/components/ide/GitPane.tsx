@@ -89,9 +89,20 @@ export function GitPane() {
   const [busy, setBusy] = useState(false);
   const [commitBusy, setCommitBusy] = useState(false);
   const [refreshKey, setRefreshKey] = useState(0);
+  const [branches, setBranches] = useState<string[]>([]);
+  const [newBranchOpen, setNewBranchOpen] = useState(false);
+  const [newBranchName, setNewBranchName] = useState('');
 
   useEffect(() => {
     void useCoreStore.getState().refreshGit();
+    if (workspace) {
+      void him.git
+        .branches(workspace)
+        .then(setBranches)
+        .catch(() => setBranches([]));
+    } else {
+      setBranches([]);
+    }
   }, [workspace, refreshKey]);
 
   const groups = groupGitFiles(git);
@@ -258,6 +269,91 @@ export function GitPane() {
           {busy ? <Spinner size={9} /> : <RefreshCw size={9} />}
         </button>
       </div>
+      <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-line/70 px-2 py-1.5">
+        {branches.length > 0 && (
+          <select
+            value={git?.branch || ''}
+            disabled={busy}
+            onChange={(event) => {
+              const target = event.target.value;
+              if (!target || !workspace || target === git?.branch) return;
+              void runAction(() => him.git.checkout(workspace, target, false), `Switched to ${target}.`);
+            }}
+            className="h-5 max-w-[115px] truncate rounded border border-line bg-ink-950 px-1 font-mono text-[8.5px] text-mist-dim outline-none focus:border-accent/60"
+            title="Switch branch"
+          >
+            {branches.map((b) => (
+              <option key={b} value={b}>
+                {b}
+              </option>
+            ))}
+          </select>
+        )}
+        <button
+          onClick={() => setNewBranchOpen((v) => !v)}
+          disabled={busy}
+          className="flex h-5 items-center rounded border border-line px-1.5 font-mono text-[8.5px] text-mist-faint hover:text-mist"
+          title="Create new branch"
+        >
+          +Branch
+        </button>
+        <button
+          onClick={() => workspace && void runAction(async () => { await him.git.pull(workspace); }, 'Pulled from remote.')}
+          disabled={busy}
+          className="flex h-5 items-center gap-0.5 rounded border border-line px-1.5 font-mono text-[8.5px] text-mist-faint hover:text-mist"
+          title="Git pull"
+        >
+          <ArrowDown size={8} /> Pull
+        </button>
+        <button
+          onClick={() => workspace && void runAction(async () => { await him.git.push(workspace); }, 'Pushed to remote.')}
+          disabled={busy}
+          className="flex h-5 items-center gap-0.5 rounded border border-line px-1.5 font-mono text-[8.5px] text-mist-faint hover:text-mist"
+          title="Git push"
+        >
+          <ArrowUp size={8} /> Push
+        </button>
+        <button
+          onClick={() => workspace && void runAction(async () => { await him.git.stash(workspace); }, 'Stashed changes.')}
+          disabled={busy || totalChanges === 0}
+          className="flex h-5 items-center rounded border border-line px-1.5 font-mono text-[8.5px] text-mist-faint hover:text-mist disabled:opacity-40"
+          title="Stash uncommitted changes"
+        >
+          Stash
+        </button>
+        <button
+          onClick={() => workspace && void runAction(async () => { await him.git.stashPop(workspace); }, 'Popped latest stash.')}
+          disabled={busy}
+          className="flex h-5 items-center rounded border border-line px-1.5 font-mono text-[8.5px] text-mist-faint hover:text-mist"
+          title="Pop latest stash"
+        >
+          Pop
+        </button>
+      </div>
+      {newBranchOpen && (
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (!workspace || !newBranchName.trim()) return;
+            const name = newBranchName.trim();
+            setNewBranchOpen(false);
+            setNewBranchName('');
+            void runAction(() => him.git.checkout(workspace, name, true), `Created & switched to ${name}.`);
+          }}
+          className="flex items-center gap-1 border-b border-line/70 bg-ink-900/40 px-2 py-1.5"
+        >
+          <input
+            value={newBranchName}
+            onChange={(event) => setNewBranchName(event.target.value)}
+            placeholder="new-branch-name"
+            autoFocus
+            className="him-input h-6 flex-1 font-mono text-[9.5px]"
+          />
+          <Button size="xs" type="submit" disabled={!newBranchName.trim()}>
+            Create
+          </Button>
+        </form>
+      )}
 
       <div className="thin-scrollbar min-h-0 flex-1 overflow-y-auto px-2 py-2">
         <div className="mb-2 rounded-md border border-line bg-ink-850/40 p-1.5">

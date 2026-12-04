@@ -472,6 +472,13 @@ export interface LspHover {
   range?: LspRange;
 }
 
+export interface LspSymbol {
+  name: string;
+  kind: string;
+  range: LspRange;
+  containerName?: string;
+}
+
 export interface LspServerStatus {
   languageIds: string[];
   command: string;
@@ -581,6 +588,25 @@ export interface ExecResult {
   killed?: boolean;
 }
 
+export interface BackgroundProcessInfo {
+  id: string;
+  command: string;
+  cwd: string;
+  running: boolean;
+  code: number | null;
+  startedAt: number;
+  endedAt?: number;
+  outputBytes: number;
+}
+
+export interface BackgroundProcessReadResult {
+  id: string;
+  running: boolean;
+  code: number | null;
+  output: string;
+  truncated: boolean;
+}
+
 export interface TerminalCreateResult {
   id: string;
   cwd: string;
@@ -672,6 +698,13 @@ export interface NotebookExecution {
   dataframes: Record<string, NotebookDataFrame>;
 }
 
+export interface NotebookKernelOption {
+  id: string;
+  label: string;
+  pythonPath: string;
+  source: 'venv' | 'conda' | 'uv' | 'kernelspec' | 'system';
+}
+
 /** Incremental kernel output emitted while a cell is still running. */
 export interface NotebookStreamEvent {
   path: string;
@@ -703,7 +736,7 @@ export interface DebugRequestInput {
 
 export interface DebugSessionStatus {
   running: boolean;
-  adapter: 'debugpy' | null;
+  adapter: string | null;
   port?: number;
 }
 
@@ -809,6 +842,10 @@ export interface HimApi {
   };
   search: {
     run(root: string, options: SearchOptions): Promise<SearchResult>;
+    replace(
+      root: string,
+      options: { query: string; replace: string; regex?: boolean; caseSensitive?: boolean },
+    ): Promise<{ filesChanged: number; replacements: number; changedPaths: string[] }>;
   };
   attachments: {
     /** Persist a pasted/dropped image and return its on-disk location. */
@@ -840,6 +877,8 @@ export interface HimApi {
     closeDocument(path: string): Promise<void>;
     hover(path: string, line: number, character: number): Promise<LspHover | null>;
     definition(path: string, line: number, character: number): Promise<LspLocation[]>;
+    references(path: string, line: number, character: number): Promise<LspLocation[]>;
+    documentSymbols(path: string): Promise<LspSymbol[]>;
     onDiagnostics(callback: (event: LspDiagnosticsEvent) => void): () => void;
   };
   chats: {
@@ -894,6 +933,12 @@ export interface HimApi {
     unstage(root: string, paths: string[]): Promise<void>;
     discard(root: string, relPath: string, untracked?: boolean): Promise<void>;
     showFile(root: string, relPath: string, ref?: string): Promise<string>;
+    branches(root: string): Promise<string[]>;
+    checkout(root: string, branch: string, create?: boolean): Promise<void>;
+    pull(root: string): Promise<string>;
+    push(root: string): Promise<string>;
+    stash(root: string, message?: string): Promise<string>;
+    stashPop(root: string): Promise<string>;
   };
   llm: {
     fetchModels(input: FetchModelsInput): Promise<FetchModelsResult>;
@@ -905,6 +950,10 @@ export interface HimApi {
     run(request: ExecRequest): Promise<ExecResult>;
     kill(runId: string): Promise<void>;
     onChunk(callback: (event: ExecChunk) => void): () => void;
+    startBg(command: string, cwd: string): Promise<BackgroundProcessInfo>;
+    readBg(id: string, tailChars?: number): Promise<BackgroundProcessReadResult>;
+    stopBg(id: string): Promise<boolean>;
+    listBg(): Promise<BackgroundProcessInfo[]>;
   };
   terminal: {
     create(cwd: string): Promise<TerminalCreateResult>;
@@ -931,6 +980,11 @@ export interface HimApi {
     status(path: string): Promise<{ running: boolean; kernel: 'jupyter' | 'exec' | 'unknown' }>;
     onStream(callback: (event: NotebookStreamEvent) => void): () => void;
     dispose(path: string): Promise<void>;
+    listKernels(workspaceRoot?: string): Promise<NotebookKernelOption[]>;
+    selectKernel(
+      path: string,
+      pythonPath: string,
+    ): Promise<{ kernel: 'jupyter' | 'exec' | 'unknown' }>;
   };
   debug: {
     start(request: DebugStartRequest): Promise<DebugStartResult>;

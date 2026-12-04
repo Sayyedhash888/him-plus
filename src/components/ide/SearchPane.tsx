@@ -5,6 +5,7 @@ import { him, cleanErrorMessage } from '../../lib/bridge';
 import { cn, relativeTo, truncate } from '../../lib/utils';
 import { useCoreStore } from '../../store/core';
 import { useEditorStore } from '../../store/editor';
+import { toast } from '../../store/toast';
 import { FileTypeIcon } from '../FileIcon';
 import { Spinner } from '../ui';
 
@@ -43,12 +44,51 @@ export function SearchPane() {
   const workspace = useCoreStore((state) => state.workspace);
   const openFile = useEditorStore((state) => state.openFile);
   const [query, setQuery] = useState('');
+  const [replaceText, setReplaceText] = useState('');
+  const [showReplace, setShowReplace] = useState(false);
+  const [replacing, setReplacing] = useState(false);
   const [caseSensitive, setCaseSensitive] = useState(false);
   const [regex, setRegex] = useState(false);
   const [result, setResult] = useState<SearchResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const requestRef = useRef(0);
+
+  const runReplaceAll = async () => {
+    if (!workspace || !query.trim() || replacing) return;
+    setReplacing(true);
+    try {
+      const outcome = await him.search.replace(workspace, {
+        query,
+        replace: replaceText,
+        regex,
+        caseSensitive,
+      });
+      toast(
+        'success',
+        `Replaced ${outcome.replacements} occurrence(s) across ${outcome.filesChanged} file(s).`,
+        'Search & Replace',
+      );
+      const editor = useEditorStore.getState();
+      for (const changed of outcome.changedPaths) {
+        const openTab = editor.tabs.find(
+          (t) => t.path.replaceAll('\\', '/').toLowerCase() === changed.replaceAll('\\', '/').toLowerCase(),
+        );
+        if (openTab && !openTab.dirty) void editor.reloadFromDisk(changed);
+      }
+      const refreshed = await him.search.run(workspace, {
+        query,
+        regex,
+        caseSensitive,
+        maxResults: 150,
+      });
+      setResult(refreshed);
+    } catch (replaceError) {
+      toast('error', cleanErrorMessage(replaceError), 'Replace failed');
+    } finally {
+      setReplacing(false);
+    }
+  };
 
   useEffect(() => {
     if (!workspace || !query.trim()) {
@@ -153,10 +193,41 @@ export function SearchPane() {
           >
             .*
           </button>
+          <button
+            onClick={() => setShowReplace((value) => !value)}
+            className={cn(
+              'flex h-5 items-center justify-center rounded border px-1.5 font-mono text-[8.5px] transition-colors',
+              showReplace
+                ? 'border-accent/30 bg-accent/10 text-accent'
+                : 'border-line bg-ink-850 text-mist-faint hover:text-mist',
+            )}
+            title="Toggle replace"
+          >
+            Replace
+          </button>
           <span className="ml-auto font-mono text-[8.5px] text-mist-ghost">
             {result ? `${result.matches.length}${result.truncated ? '+' : ''} results` : ''}
           </span>
         </div>
+        {showReplace && (
+          <div className="flex items-center gap-1.5">
+            <input
+              value={replaceText}
+              onChange={(event) => setReplaceText(event.target.value)}
+              placeholder="Replace with…"
+              spellCheck={false}
+              className="him-input h-7 flex-1 font-mono text-[10.5px]"
+            />
+            <button
+              onClick={() => void runReplaceAll()}
+              disabled={!query.trim() || !workspace || replacing || (result?.matches.length ?? 0) === 0}
+              className="h-7 shrink-0 rounded border border-accent/30 bg-accent/10 px-2 font-mono text-[9.5px] text-accent-soft transition-colors hover:bg-accent/20 disabled:opacity-40"
+              title="Replace all matches across workspace"
+            >
+              {replacing ? 'Replacing…' : 'Replace all'}
+            </button>
+          </div>
+        )}
       </div>
 
       <div className="thin-scrollbar min-h-0 flex-1 overflow-y-auto">

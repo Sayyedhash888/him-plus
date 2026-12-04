@@ -16,9 +16,49 @@ interface DebugSession {
   client: DapClient;
   child: ChildProcessWithoutNullStreams;
   sender: WebContents | null;
+  adapter: string;
 }
 
 let session: DebugSession | null = null;
+
+interface LaunchConfig {
+  name?: string;
+  type?: string;
+  request?: string;
+  program?: string;
+  cwd?: string;
+  args?: string[];
+  env?: Record<string, string>;
+  adapterCommand?: string;
+  adapterArgs?: string[];
+  justMyCode?: boolean;
+}
+
+function readLaunchConfig(workspace: string): LaunchConfig | null {
+  if (!workspace) return null;
+  const cfgPath = path.join(workspace, '.him', 'launch.json');
+  if (!fs.existsSync(cfgPath)) return null;
+  try {
+    const raw = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+    if (Array.isArray(raw?.configurations) && raw.configurations.length > 0) {
+      return raw.configurations[0] as LaunchConfig;
+    }
+    if (raw && typeof raw === 'object') return raw as LaunchConfig;
+  } catch {
+    // ignore malformed launch.json
+  }
+  return null;
+}
+
+function commandOnPath(cmd: string): boolean {
+  try {
+    const probe = process.platform === 'win32' ? 'where.exe' : 'which';
+    const result = spawnSync(probe, [cmd], { windowsHide: true, stdio: 'ignore' });
+    return result.status === 0;
+  } catch {
+    return false;
+  }
+}
 
 const ALLOWED_COMMANDS = new Set([
   'continue',
@@ -98,18 +138,59 @@ export async function startDebugSession(
   if (!fs.existsSync(filePath)) {
     return { ok: false, error: `File does not exist: ${filePath}` };
   }
-  if (!/\.py$/i.test(filePath)) {
+
+  const launchCfg = readLaunchConfig(request.workspace);
+  const ext = path.extname(filePath).toLowerCase();
+  let adapterId = 'python';
+  let adapterLabel = 'debugpy';
+  let spawnCmd = 'python';
+  let spawnArgs = ['-Xfrozen_modules=off', '-m', 'debugpy.adapter'];
+  let installHint = 'install the adapter with "pip install debugpy".';
+
+  if (launchCfg?.adapterCommand) {
+    adapterId = launchCfg.type || 'custom';
+    adapterLabel = launchCfg.name || launchCfg.adapterCommand;
+    spawnCmd = launchCfg.adapterCommand;
+    spawnArgs = Array.isArray(launchCfg.adapterArgs) ? launchCfg.adapterArgs : [];
+    installHint = `ensure "${spawnCmd}" is installed and on PATH.`;
+  } else if (ext === '.py') {
+    if (!pythonAvailable()) {
+      return {
+        ok: false,
+        error: 'Python is not on PATH. Install Python and debugpy (pip install debugpy) to debug.',
+      };
+    }
+  } else if (ext === '.go') {
+    adapterId = 'go';
+    adapterLabel = 'delve';
+    spawnCmd = 'dlv';
+    spawnArgs = ['dap'];
+    installHint = 'install Delve with "go install github.com/go-delve/delve/cmd/dlv@latest".';
+    if (!commandOnPath('dlv')) {
+      return { ok: false, error: `Delve (dlv) is not on PATH — ${installHint}` };
+    }
+  } else if (ext === '.rs' || ext === '.c' || ext === '.cpp') {
+    adapterId = 'lldb';
+    adapterLabel = 'codelldb';
+    spawnCmd = 'codelldb';
+    spawnArgs = [];
+    installHint = 'install codelldb on PATH or configure .him/launch.json.';
+    if (!commandOnPath('codelldb')) {
+      return { ok: false, error: `codelldb is not on PATH — ${installHint}` };
+    }
+  } else {
     return {
       ok: false,
-      error: 'Only Python files are supported by the built-in debugger (debugpy).',
+      error: `No built-in DAP preset for "${ext || 'this file'}". Supported: .py (debugpy), .go (dlv), .rs/.c/.cpp (codelldb), or custom .him/launch.json.`,
     };
   }
 
-  const cwd = request.workspace || path.dirname(filePath);
-  // debugpy's adapter speaks DAP over stdio; it launches the target itself.
-  const child = spawn('python', ['-Xfrozen_modules=off', '-m', 'debugpy.adapter'], {
+  const cwd = launchCfg?.cwd
+    ? resolveInside(request.workspace, launchCfg.cwd)
+    : request.workspace || path.dirname(filePath);
+  const child = spawn(spawnCmd, spawnArgs, {
     cwd,
-    env: { ...process.env, PYTHONUNBUFFERED: '1' },
+    env: { ...process.env, PYTHONUNBUFFERED: '1', ...(launchCfg?.env || {}) },
     windowsHide: true,
     stdio: ['pipe', 'pipe', 'pipe'],
   }) as ChildProcessWithoutNullStreams;
@@ -132,13 +213,13 @@ export async function startDebugSession(
     },
   });
   client.attachStdio(child.stdin, child.stdout);
-  session = { client, child, sender };
+  session = { client, child, sender, adapter: adapterLabel };
 
   try {
     await client.request('initialize', {
       clientID: 'him-plus',
       clientName: 'HIM+',
-      adapterID: 'python',
+      adapterID: adapterId,
       pathFormat: 'path',
       linesStartAt1: true,
       columnsStartAt1: true,
@@ -148,20 +229,19 @@ export async function startDebugSession(
     // The DAP launch response is only sent after configurationDone, so do not
     // block on it before setting breakpoints.
     const launchResponse = client.request('launch', {
-      name: 'HIM+ Python',
-      type: 'python',
-      request: 'launch',
-      program: filePath,
+      name: launchCfg?.name || `HIM+ ${adapterId}`,
+      type: adapterId,
+      request: launchCfg?.request || 'launch',
+      program: launchCfg?.program ? resolveInside(request.workspace, launchCfg.program) : filePath,
       cwd,
       console: 'internalConsole',
-      justMyCode: request.justMyCode !== false,
+      justMyCode: launchCfg?.justMyCode ?? request.justMyCode !== false,
       stopOnEntry: false,
-      env: {},
-      args: [],
+      env: launchCfg?.env || {},
+      args: launchCfg?.args || [],
       pathMappings: [],
     });
     launchResponse.catch(() => undefined);
-    // debugpy emits "initialized" once the target is ready for breakpoints.
     await client.waitForEvent('initialized', 8_000).catch(() => undefined);
     for (const breakpoint of request.breakpoints || []) {
       if (!Array.isArray(breakpoint.lines) || breakpoint.lines.length === 0) continue;
@@ -187,9 +267,7 @@ export async function startDebugSession(
     const message = (error as Error).message || 'Could not start the debugger.';
     return {
       ok: false,
-      error: message.includes('debugpy')
-        ? message
-        : `${message} — install the adapter with "pip install debugpy".`,
+      error: message.includes(adapterLabel) ? message : `${message} — ${installHint}`,
     };
   }
 }
@@ -219,7 +297,7 @@ export async function debugRequest(input: DebugRequestInput): Promise<unknown> {
 export function debugStatus(): DebugSessionStatus {
   return {
     running: Boolean(session?.client.connected),
-    adapter: session ? 'debugpy' : null,
+    adapter: session ? session.adapter : null,
   };
 }
 

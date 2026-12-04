@@ -294,6 +294,27 @@ function waitForRetry(ms: number, signal: AbortSignal): Promise<void> {
   });
 }
 
+function supportsStreamUsageOption(baseUrl: string): boolean {
+  return /openai\.com|openrouter\.ai|deepseek\.com|groq\.com|together\.xyz|fireworks\.ai/i.test(baseUrl);
+}
+
+function supportsPromptCacheControl(baseUrl: string): boolean {
+  return /openrouter\.ai|anthropic\.com/i.test(baseUrl);
+}
+
+function prepareMessagesForRequest(messages: LlmStartRequest['messages'], baseUrl: string) {
+  if (!supportsPromptCacheControl(baseUrl) || messages.length === 0) return messages;
+  return messages.map((msg, idx) => {
+    if (idx === 0 && msg.role === 'system' && typeof msg.content === 'string' && msg.content.length > 1024) {
+      return {
+        ...msg,
+        content: [{ type: 'text', text: msg.content, cache_control: { type: 'ephemeral' } }],
+      };
+    }
+    return msg;
+  });
+}
+
 async function runChat(
   event: IpcMainInvokeEvent,
   request: LlmStartRequest,
@@ -397,9 +418,12 @@ async function runChat(
 
   const body: Record<string, unknown> = {
     model: request.model,
-    messages: request.messages,
+    messages: prepareMessagesForRequest(request.messages, request.baseUrl),
     stream: true,
   };
+  if (supportsStreamUsageOption(request.baseUrl)) {
+    body.stream_options = { include_usage: true };
+  }
   if (Array.isArray(request.tools) && request.tools.length > 0) {
     body.tools = request.tools;
     body.tool_choice = 'auto';

@@ -149,6 +149,15 @@ export interface AgentHost extends AgentHostEffects {
   finishTerminalRun(sessionId: string, runId: string, code: number | null): void;
 
   /**
+   * Creates a child subagent session scoped to the same workspace/worktree.
+   * Optional: hosts that do not support subagent spawning omit it.
+   */
+  createSubagentSession?(
+    parentSessionId: string,
+    opts: { title: string; permission: PermissionMode; model?: string },
+  ): AgentSession | null;
+
+  /**
    * The agent changed a file on disk; bring the host's view of it up to date.
    *
    * One call rather than separate "bump fs / refresh git / reload the tab" steps,

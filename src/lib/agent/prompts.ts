@@ -22,6 +22,11 @@ export const permissionMeta: Record<
   },
 };
 
+export interface ProjectRulesContext {
+  source: string;
+  content: string;
+}
+
 export interface SystemPromptOptions {
   workspaceRoot: string;
   permission: PermissionMode;
@@ -31,6 +36,7 @@ export interface SystemPromptOptions {
   openTabs: string[];
   platform: string;
   activeFile?: string | null;
+  projectRules?: ProjectRulesContext | null;
 }
 
 function topLevelMap(files: string[]): string {
@@ -83,10 +89,14 @@ export function buildSystemPrompt(options: SystemPromptOptions): string {
     openTabs,
     platform,
     activeFile,
+    projectRules,
   } = options;
   const date = new Date().toISOString().slice(0, 10);
   const tree = topLevelMap(files) || '(workspace index not loaded)';
   const tabs = openTabs.length ? openTabs.map((tab) => `- ${tab}`).join('\n') : '- none';
+  const rulesBlock = projectRules?.content.trim()
+    ? `\n\nPROJECT RULES (${projectRules.source})\n${projectRules.content.trim()}`
+    : '';
 
   return `You are HIM Agent, the coding agent inside HIM+ — a desktop, AI-first IDE built on Electron, React and Monaco. You are talking to the user inside the HIM+ application itself.
 
@@ -107,7 +117,7 @@ OPEN EDITOR TABS
 ${tabs}
 
 WORKSPACE TOP LEVEL
-${tree}
+${tree}${rulesBlock}
 
 OPERATING RULES
 - Prefer investigation before editing. Read the relevant files and search for symbols rather than guessing.

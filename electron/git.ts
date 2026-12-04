@@ -301,6 +301,88 @@ export async function showFileAtRef(
   }
 }
 
+export async function listBranches(root: string): Promise<string[]> {
+  const resolved = path.resolve(root);
+  try {
+    const { stdout } = await git(resolved, ['branch', '--format=%(refname:short)']);
+    return stdout
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
+export async function checkoutBranch(
+  root: string,
+  branch: string,
+  create = false,
+): Promise<void> {
+  const resolved = path.resolve(root);
+  const name = (branch || '').trim();
+  if (!name || !/^[A-Za-z0-9._\/-]+$/.test(name) || name.includes('..')) {
+    throw new Error('Invalid branch name.');
+  }
+  const args = create ? ['checkout', '-b', name] : ['checkout', name];
+  try {
+    await git(resolved, args);
+  } catch (error) {
+    throw new Error(
+      `git checkout failed: ${(error as { stderr?: string }).stderr?.trim() || (error as Error).message}`,
+    );
+  }
+}
+
+export async function pullBranch(root: string): Promise<string> {
+  const resolved = path.resolve(root);
+  try {
+    const { stdout, stderr } = await git(resolved, ['pull']);
+    return (stdout || stderr || 'Pulled.').trim();
+  } catch (error) {
+    throw new Error(
+      `git pull failed: ${(error as { stderr?: string }).stderr?.trim() || (error as Error).message}`,
+    );
+  }
+}
+
+export async function pushBranch(root: string): Promise<string> {
+  const resolved = path.resolve(root);
+  try {
+    const { stdout, stderr } = await git(resolved, ['push']);
+    return (stdout || stderr || 'Pushed.').trim();
+  } catch (error) {
+    throw new Error(
+      `git push failed: ${(error as { stderr?: string }).stderr?.trim() || (error as Error).message}`,
+    );
+  }
+}
+
+export async function stashSave(root: string, message?: string): Promise<string> {
+  const resolved = path.resolve(root);
+  const args = message?.trim() ? ['stash', 'push', '-m', message.trim()] : ['stash', 'push'];
+  try {
+    const { stdout, stderr } = await git(resolved, args);
+    return (stdout || stderr || 'Stashed changes.').trim();
+  } catch (error) {
+    throw new Error(
+      `git stash failed: ${(error as { stderr?: string }).stderr?.trim() || (error as Error).message}`,
+    );
+  }
+}
+
+export async function stashPop(root: string): Promise<string> {
+  const resolved = path.resolve(root);
+  try {
+    const { stdout, stderr } = await git(resolved, ['stash', 'pop']);
+    return (stdout || stderr || 'Popped stash.').trim();
+  } catch (error) {
+    throw new Error(
+      `git stash pop failed: ${(error as { stderr?: string }).stderr?.trim() || (error as Error).message}`,
+    );
+  }
+}
+
 export function registerGitIpc(): void {
   ipcMain.handle('git:status', (_event, root: string) => getGitStatus(root));
   ipcMain.handle('git:worktree', (_event, root: string, label: string) =>
@@ -327,4 +409,14 @@ export function registerGitIpc(): void {
   ipcMain.handle('git:showFile', (_event, root: string, relPath: string, ref?: string) =>
     showFileAtRef(root, relPath, ref),
   );
+  ipcMain.handle('git:branches', (_event, root: string) => listBranches(root));
+  ipcMain.handle('git:checkout', (_event, root: string, branch: string, create?: boolean) =>
+    checkoutBranch(root, branch, create === true),
+  );
+  ipcMain.handle('git:pull', (_event, root: string) => pullBranch(root));
+  ipcMain.handle('git:push', (_event, root: string) => pushBranch(root));
+  ipcMain.handle('git:stash', (_event, root: string, message?: string) =>
+    stashSave(root, message),
+  );
+  ipcMain.handle('git:stashPop', (_event, root: string) => stashPop(root));
 }

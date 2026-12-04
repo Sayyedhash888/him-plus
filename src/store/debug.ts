@@ -157,11 +157,7 @@ export const useDebugStore = create<DebugStore>()((set, get) => ({
   start: async () => {
     const target = editorDebugTarget();
     if (!target) {
-      toast('info', 'Open a Python file before starting the debugger.', 'Debug');
-      return;
-    }
-    if (!/\.py$/i.test(target.file)) {
-      toast('info', 'The built-in debugger supports Python files (debugpy).', 'Debug');
+      toast('info', 'Open a file before starting the debugger.', 'Debug');
       return;
     }
     set({ status: 'starting', error: undefined, consoleLines: [] });

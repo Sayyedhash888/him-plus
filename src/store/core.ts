@@ -20,6 +20,7 @@ interface CoreStore {
   fsRevision: number;
   settingsOpen: boolean;
   quickOpen: boolean;
+  quickOpenPrefix: string;
   setBooted(booted: boolean, error?: string): void;
   setMode(mode: Mode): void;
   setWorkspace(path: string | null): void;
@@ -27,7 +28,7 @@ interface CoreStore {
   setWorkspaceFiles(files: string[]): void;
   bumpFs(): void;
   setSettingsOpen(open: boolean): void;
-  setQuickOpen(open: boolean): void;
+  setQuickOpen(open: boolean, prefix?: string): void;
   refreshGit(): Promise<void>;
   refreshWorkspaceFiles(): Promise<void>;
 }
@@ -42,6 +43,7 @@ export const useCoreStore = create<CoreStore>()((set, get) => ({
   fsRevision: 0,
   settingsOpen: false,
   quickOpen: false,
+  quickOpenPrefix: '',
   setBooted: (booted, error) => set({ booted, bootError: error }),
   setMode: (mode) => {
     set({ mode });
@@ -52,7 +54,8 @@ export const useCoreStore = create<CoreStore>()((set, get) => ({
   setWorkspaceFiles: (files) => set({ workspaceFiles: files }),
   bumpFs: () => set((state) => ({ fsRevision: state.fsRevision + 1 })),
   setSettingsOpen: (open) => set({ settingsOpen: open }),
-  setQuickOpen: (open) => set({ quickOpen: open }),
+  setQuickOpen: (open, prefix = '') =>
+    set({ quickOpen: open, quickOpenPrefix: open ? prefix : '' }),
   refreshGit: async () => {
     const workspace = get().workspace;
     if (!workspace) {

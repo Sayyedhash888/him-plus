@@ -5,6 +5,8 @@ import type { ChildProcess } from 'node:child_process';
 import fsSync from 'node:fs';
 import path from 'node:path';
 import type {
+  BackgroundProcessInfo,
+  BackgroundProcessReadResult,
   ExecRequest,
   ExecResult,
   TerminalCreateResult,
@@ -13,6 +15,35 @@ import type {
 } from '../shared/types';
 
 const MAX_CAPTURE = 300_000;
+const MAX_BG_OUTPUT = 200_000;
+
+interface BackgroundProcess {
+  id: string;
+  command: string;
+  cwd: string;
+  child: ChildProcess;
+  running: boolean;
+  code: number | null;
+  startedAt: number;
+  endedAt?: number;
+  output: string;
+  truncated: boolean;
+}
+
+const bgProcesses = new Map<string, BackgroundProcess>();
+
+function toBgInfo(entry: BackgroundProcess): BackgroundProcessInfo {
+  return {
+    id: entry.id,
+    command: entry.command,
+    cwd: entry.cwd,
+    running: entry.running,
+    code: entry.code,
+    startedAt: entry.startedAt,
+    endedAt: entry.endedAt,
+    outputBytes: entry.output.length,
+  };
+}
 
 interface TerminalSession {
   id: string;
@@ -302,6 +333,88 @@ export function registerShellIpc(): void {
     if (!child) return;
     markKilled(runId);
     killProcessTree(child);
+  });
+
+  ipcMain.handle('exec:startBg', (_event, command: string, cwd: string): BackgroundProcessInfo => {
+    if (typeof command !== 'string' || !command.trim() || typeof cwd !== 'string') {
+      throw new Error('Invalid background process request.');
+    }
+    const resolvedCwd = path.resolve(cwd);
+    const id = `bg-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+    const child = spawn(command, {
+      cwd: resolvedCwd,
+      shell: true,
+      windowsHide: true,
+      env: { ...childEnv(), PYTHONUNBUFFERED: '1' },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+    const entry: BackgroundProcess = {
+      id,
+      command,
+      cwd: resolvedCwd,
+      child,
+      running: true,
+      code: null,
+      startedAt: Date.now(),
+      output: '',
+      truncated: false,
+    };
+    const append = (chunk: string) => {
+      if (!chunk) return;
+      entry.output += chunk;
+      if (entry.output.length > MAX_BG_OUTPUT) {
+        entry.output = entry.output.slice(entry.output.length - MAX_BG_OUTPUT);
+        entry.truncated = true;
+      }
+    };
+    child.stdout?.on('data', (buf) => append(buf.toString('utf8')));
+    child.stderr?.on('data', (buf) => append(buf.toString('utf8')));
+    child.once('exit', (code) => {
+      entry.running = false;
+      entry.code = typeof code === 'number' ? code : null;
+      entry.endedAt = Date.now();
+    });
+    child.once('error', (err) => {
+      append(`\n[process error: ${err.message}]\n`);
+      entry.running = false;
+      entry.code = 1;
+      entry.endedAt = Date.now();
+    });
+    bgProcesses.set(id, entry);
+    return toBgInfo(entry);
+  });
+
+  ipcMain.handle(
+    'exec:readBg',
+    (_event, id: string, tailChars = 20_000): BackgroundProcessReadResult => {
+      const entry = bgProcesses.get(id);
+      if (!entry) throw new Error(`Background process "${id}" not found.`);
+      const cap = Math.max(1000, Math.min(Number(tailChars) || 20_000, MAX_BG_OUTPUT));
+      const output =
+        entry.output.length > cap ? entry.output.slice(entry.output.length - cap) : entry.output;
+      return {
+        id: entry.id,
+        running: entry.running,
+        code: entry.code,
+        output,
+        truncated: entry.truncated || entry.output.length > cap,
+      };
+    },
+  );
+
+  ipcMain.handle('exec:stopBg', (_event, id: string): boolean => {
+    const entry = bgProcesses.get(id);
+    if (!entry) return false;
+    if (entry.running) {
+      killProcessTree(entry.child);
+      entry.running = false;
+      entry.endedAt = Date.now();
+    }
+    return true;
+  });
+
+  ipcMain.handle('exec:listBg', (): BackgroundProcessInfo[] => {
+    return [...bgProcesses.values()].map(toBgInfo);
   });
 
   ipcMain.handle('terminal:create', (event, cwd: string) => createTerminal(event.sender, cwd));

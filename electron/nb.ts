@@ -1,5 +1,5 @@
 import { ipcMain } from 'electron';
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import fs from 'node:fs/promises';
 import fsSync from 'node:fs';
@@ -10,6 +10,7 @@ import type {
   NotebookCell,
   NotebookData,
   NotebookExecution,
+  NotebookKernelOption,
   NotebookOutput,
 } from '../shared/types';
 
@@ -30,6 +31,7 @@ interface Bridge {
 }
 
 const bridges = new Map<string, Bridge>();
+const selectedPythonByNotebook = new Map<string, string>();
 
 function bridgeScriptPath(): string {
   return path.join(__dirname, 'nbKernelBridge.py');
@@ -42,7 +44,8 @@ function pythonCommand(): string {
 function startBridge(notebookPath: string): Bridge {
   const script = bridgeScriptPath();
   const cwd = path.dirname(notebookPath);
-  const child = spawn(pythonCommand(), ['-u', script], {
+  const pythonExec = selectedPythonByNotebook.get(notebookPath) || pythonCommand();
+  const child = spawn(pythonExec, ['-u', script], {
     cwd,
     env: { ...process.env, PYTHONUNBUFFERED: '1' },
     windowsHide: true,
@@ -391,6 +394,112 @@ export function disposeAllNotebooks(): void {
   for (const notebookPath of [...bridges.keys()]) disposeNotebook(notebookPath);
 }
 
+function execFileJson(cmd: string, args: string[], timeoutMs = 3000): Promise<any | null> {
+  return new Promise((resolve) => {
+    execFile(cmd, args, { timeout: timeoutMs, windowsHide: true }, (err, stdout) => {
+      if (err || !stdout) {
+        resolve(null);
+        return;
+      }
+      try {
+        resolve(JSON.parse(stdout));
+      } catch {
+        resolve(null);
+      }
+    });
+  });
+}
+
+export async function discoverPythonKernels(
+  workspaceRoot?: string,
+): Promise<NotebookKernelOption[]> {
+  const options: NotebookKernelOption[] = [];
+  const seen = new Set<string>();
+  const addOption = (opt: NotebookKernelOption) => {
+    const norm = opt.pythonPath.replaceAll('\\', '/').toLowerCase();
+    if (seen.has(norm)) return;
+    seen.add(norm);
+    options.push(opt);
+  };
+
+  const isWin = process.platform === 'win32';
+  const relPy = isWin ? path.join('Scripts', 'python.exe') : path.join('bin', 'python');
+
+  if (workspaceRoot && workspaceRoot.trim()) {
+    const candidates: Array<{ dir: string; source: NotebookKernelOption['source']; label: string }> = [
+      { dir: '.venv', source: 'venv', label: '.venv (workspace)' },
+      { dir: 'venv', source: 'venv', label: 'venv (workspace)' },
+      { dir: '.conda', source: 'conda', label: '.conda (workspace)' },
+    ];
+    for (const c of candidates) {
+      const py = path.join(workspaceRoot, c.dir, relPy);
+      if (fsSync.existsSync(py)) {
+        addOption({ id: py, label: c.label, pythonPath: py, source: c.source });
+      }
+    }
+  }
+
+  const [condaJson, jupyterJson] = await Promise.all([
+    execFileJson('conda', ['info', '--envs', '--json']),
+    execFileJson('jupyter', ['kernelspec', 'list', '--json']),
+  ]);
+
+  if (Array.isArray(condaJson?.envs)) {
+    for (const envDir of condaJson.envs) {
+      if (typeof envDir !== 'string' || !envDir) continue;
+      const py = isWin ? path.join(envDir, 'python.exe') : path.join(envDir, 'bin', 'python');
+      if (fsSync.existsSync(py)) {
+        const name = path.basename(envDir) || envDir;
+        addOption({
+          id: `conda:${py}`,
+          label: `conda: ${name}`,
+          pythonPath: py,
+          source: 'conda',
+        });
+      }
+    }
+  }
+
+  if (jupyterJson?.kernelspecs && typeof jupyterJson.kernelspecs === 'object') {
+    for (const [name, entry] of Object.entries<any>(jupyterJson.kernelspecs)) {
+      const argv = entry?.spec?.argv;
+      const py = Array.isArray(argv) && typeof argv[0] === 'string' ? argv[0] : '';
+      if (!py || (!path.isAbsolute(py) && py !== 'python' && py !== 'python3')) continue;
+      if (path.isAbsolute(py) && !fsSync.existsSync(py)) continue;
+      const displayName = entry?.spec?.display_name || name;
+      addOption({
+        id: `spec:${name}:${py}`,
+        label: `Jupyter: ${displayName}`,
+        pythonPath: py,
+        source: 'kernelspec',
+      });
+    }
+  }
+
+  const sysPy = pythonCommand();
+  addOption({
+    id: `system:${sysPy}`,
+    label: `System (${sysPy} on PATH)`,
+    pythonPath: sysPy,
+    source: 'system',
+  });
+  return options;
+}
+
+export async function selectNotebookKernel(
+  notebookPath: string,
+  pythonPath: string,
+): Promise<{ kernel: 'jupyter' | 'exec' | 'unknown' }> {
+  if (pythonPath && pythonPath.trim()) {
+    selectedPythonByNotebook.set(notebookPath, pythonPath.trim());
+  } else {
+    selectedPythonByNotebook.delete(notebookPath);
+  }
+  disposeNotebook(notebookPath);
+  const bridge = await ensureBridge(notebookPath);
+  return { kernel: bridge.kernel };
+}
+
 export function registerNotebookIpc(): void {
   ipcMain.handle('nb:open', (_event, notebookPath: string) => openNotebook(notebookPath));
   ipcMain.handle('nb:save', (_event, data: NotebookData) => saveNotebook(data));
@@ -405,4 +514,10 @@ export function registerNotebookIpc(): void {
   );
   ipcMain.handle('nb:status', (_event, notebookPath: string) => notebookStatus(notebookPath));
   ipcMain.handle('nb:dispose', (_event, notebookPath: string) => disposeNotebook(notebookPath));
+  ipcMain.handle('nb:listKernels', (_event, workspaceRoot?: string) =>
+    discoverPythonKernels(workspaceRoot),
+  );
+  ipcMain.handle('nb:selectKernel', (_event, notebookPath: string, pythonPath: string) =>
+    selectNotebookKernel(notebookPath, pythonPath),
+  );
 }

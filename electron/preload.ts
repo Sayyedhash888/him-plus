@@ -31,10 +31,14 @@ import type {
   LspHover,
   LspLocation,
   LspStatus,
+  LspSymbol,
+  BackgroundProcessInfo,
+  BackgroundProcessReadResult,
   PtyCreateResult,
   PtyDataEvent,
   NotebookData,
   NotebookExecution,
+  NotebookKernelOption,
   NotebookStreamEvent,
   DebugRequestInput,
   DebugSessionStatus,
@@ -114,6 +118,12 @@ const api: HimApi = {
   search: {
     run: (root, options: SearchOptions) =>
       ipcRenderer.invoke('search:run', root, options) as Promise<SearchResult>,
+    replace: (root, options) =>
+      ipcRenderer.invoke('search:replace', root, options) as Promise<{
+        filesChanged: number;
+        replacements: number;
+        changedPaths: string[];
+      }>,
   },
   attachments: {
     save: (dataUrl: string, name?: string) =>
@@ -155,6 +165,10 @@ const api: HimApi = {
       ipcRenderer.invoke('lsp:hover', path, line, character) as Promise<LspHover | null>,
     definition: (path: string, line: number, character: number) =>
       ipcRenderer.invoke('lsp:definition', path, line, character) as Promise<LspLocation[]>,
+    references: (path: string, line: number, character: number) =>
+      ipcRenderer.invoke('lsp:references', path, line, character) as Promise<LspLocation[]>,
+    documentSymbols: (path: string) =>
+      ipcRenderer.invoke('lsp:documentSymbols', path) as Promise<LspSymbol[]>,
     onDiagnostics: (callback: (event: LspDiagnosticsEvent) => void) => {
       const listener = (_event: Electron.IpcRendererEvent, payload: LspDiagnosticsEvent) =>
         callback(payload);
@@ -229,6 +243,14 @@ const api: HimApi = {
       ipcRenderer.invoke('git:discard', root, relPath, untracked) as Promise<void>,
     showFile: (root: string, relPath: string, ref?: string) =>
       ipcRenderer.invoke('git:showFile', root, relPath, ref) as Promise<string>,
+    branches: (root: string) => ipcRenderer.invoke('git:branches', root) as Promise<string[]>,
+    checkout: (root: string, branch: string, create?: boolean) =>
+      ipcRenderer.invoke('git:checkout', root, branch, create) as Promise<void>,
+    pull: (root: string) => ipcRenderer.invoke('git:pull', root) as Promise<string>,
+    push: (root: string) => ipcRenderer.invoke('git:push', root) as Promise<string>,
+    stash: (root: string, message?: string) =>
+      ipcRenderer.invoke('git:stash', root, message) as Promise<string>,
+    stashPop: (root: string) => ipcRenderer.invoke('git:stashPop', root) as Promise<string>,
   },
   debug: {
     start: (request: DebugStartRequest) =>
@@ -321,6 +343,12 @@ const api: HimApi = {
       ipcRenderer.on('exec:chunk', listener);
       return () => ipcRenderer.removeListener('exec:chunk', listener);
     },
+    startBg: (command: string, cwd: string) =>
+      ipcRenderer.invoke('exec:startBg', command, cwd) as Promise<BackgroundProcessInfo>,
+    readBg: (id: string, tailChars?: number) =>
+      ipcRenderer.invoke('exec:readBg', id, tailChars) as Promise<BackgroundProcessReadResult>,
+    stopBg: (id: string) => ipcRenderer.invoke('exec:stopBg', id) as Promise<boolean>,
+    listBg: () => ipcRenderer.invoke('exec:listBg') as Promise<BackgroundProcessInfo[]>,
   },
   terminal: {
     create: (cwd) =>
@@ -374,6 +402,12 @@ const api: HimApi = {
         kernel: 'jupyter' | 'exec' | 'unknown';
       }>,
     dispose: (path: string) => ipcRenderer.invoke('nb:dispose', path) as Promise<void>,
+    listKernels: (workspaceRoot?: string) =>
+      ipcRenderer.invoke('nb:listKernels', workspaceRoot) as Promise<NotebookKernelOption[]>,
+    selectKernel: (path: string, pythonPath: string) =>
+      ipcRenderer.invoke('nb:selectKernel', path, pythonPath) as Promise<{
+        kernel: 'jupyter' | 'exec' | 'unknown';
+      }>,
   },
   window: {
     minimize: () => ipcRenderer.send('window:minimize'),
