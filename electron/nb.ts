@@ -6,6 +6,7 @@ import fsSync from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
 import { parseNotebookFileText } from '../shared/notebookParse';
+import { buildFixedCommandInvocation, isAllowedKernelPath } from './nbKernelGuard.ts';
 import type {
   NotebookCell,
   NotebookData,
@@ -32,6 +33,8 @@ interface Bridge {
 
 const bridges = new Map<string, Bridge>();
 const selectedPythonByNotebook = new Map<string, string>();
+/** Python interpreters reported by the most recent kernel discovery (allowlist). */
+let discoveredPythonPaths: Set<string> | null = null;
 
 function bridgeScriptPath(): string {
   return path.join(__dirname, 'nbKernelBridge.py');
@@ -373,6 +376,8 @@ export function notebookStatus(notebookPath: string): {
 }
 
 export function disposeNotebook(notebookPath: string): void {
+  // Drop the per-notebook interpreter so the map cannot grow for the app lifetime.
+  selectedPythonByNotebook.delete(notebookPath);
   const bridge = bridges.get(notebookPath);
   if (!bridge) return;
   bridges.delete(notebookPath);
@@ -396,7 +401,10 @@ export function disposeAllNotebooks(): void {
 
 function execFileJson(cmd: string, args: string[], timeoutMs = 3000): Promise<any | null> {
   return new Promise((resolve) => {
-    execFile(cmd, args, { timeout: timeoutMs, windowsHide: true }, (err, stdout) => {
+    // `cmd`/`args` are fixed literals here; on Windows they are routed through
+    // cmd.exe so `.bat`/`.cmd` shims (conda, jupyter) resolve via PATH/PATHEXT.
+    const invocation = buildFixedCommandInvocation(cmd, args);
+    const finish = (err: Error | null, stdout: string) => {
       if (err || !stdout) {
         resolve(null);
         return;
@@ -406,12 +414,27 @@ function execFileJson(cmd: string, args: string[], timeoutMs = 3000): Promise<an
       } catch {
         resolve(null);
       }
-    });
+    };
+    try {
+      execFile(
+        invocation.file,
+        invocation.args,
+        {
+          timeout: timeoutMs,
+          windowsHide: true,
+          windowsVerbatimArguments: invocation.windowsVerbatimArguments,
+        },
+        (err, stdout) => finish(err, stdout),
+      );
+    } catch {
+      // execFile can throw synchronously (e.g. EINVAL for a .bat/.cmd target).
+      resolve(null);
+    }
   });
 }
 
 export async function discoverPythonKernels(
-  workspaceRoot?: string,
+  workspaceRoot?: unknown,
 ): Promise<NotebookKernelOption[]> {
   const options: NotebookKernelOption[] = [];
   const seen = new Set<string>();
@@ -422,17 +445,20 @@ export async function discoverPythonKernels(
     options.push(opt);
   };
 
+  // Anything can arrive over IPC; only a real string is a usable workspace root.
+  const root = typeof workspaceRoot === 'string' ? workspaceRoot : '';
+
   const isWin = process.platform === 'win32';
   const relPy = isWin ? path.join('Scripts', 'python.exe') : path.join('bin', 'python');
 
-  if (workspaceRoot && workspaceRoot.trim()) {
+  if (root && root.trim()) {
     const candidates: Array<{ dir: string; source: NotebookKernelOption['source']; label: string }> = [
       { dir: '.venv', source: 'venv', label: '.venv (workspace)' },
       { dir: 'venv', source: 'venv', label: 'venv (workspace)' },
       { dir: '.conda', source: 'conda', label: '.conda (workspace)' },
     ];
     for (const c of candidates) {
-      const py = path.join(workspaceRoot, c.dir, relPy);
+      const py = path.join(root, c.dir, relPy);
       if (fsSync.existsSync(py)) {
         addOption({ id: py, label: c.label, pythonPath: py, source: c.source });
       }
@@ -483,19 +509,39 @@ export async function discoverPythonKernels(
     pythonPath: sysPy,
     source: 'system',
   });
+  discoveredPythonPaths = new Set(options.map((opt) => opt.pythonPath));
   return options;
+}
+
+async function allowlistedPythonPaths(): Promise<Set<string>> {
+  if (!discoveredPythonPaths) {
+    // Never trust an empty allowlist: discover before validating.
+    await discoverPythonKernels();
+  }
+  return discoveredPythonPaths ?? new Set<string>();
 }
 
 export async function selectNotebookKernel(
   notebookPath: string,
   pythonPath: string,
 ): Promise<{ kernel: 'jupyter' | 'exec' | 'unknown' }> {
-  if (pythonPath && pythonPath.trim()) {
-    selectedPythonByNotebook.set(notebookPath, pythonPath.trim());
-  } else {
-    selectedPythonByNotebook.delete(notebookPath);
+  if (typeof pythonPath !== 'string') {
+    throw new Error('Notebook kernel selection requires a Python interpreter path.');
   }
+  const requested = pythonPath.trim();
+  if (requested) {
+    const allowlist = await allowlistedPythonPaths();
+    if (!isAllowedKernelPath(requested, allowlist)) {
+      throw new Error(
+        `Refusing to run "${requested}" as a notebook kernel: it is not a Python interpreter discovered by HIM+.`,
+      );
+    }
+  }
+  // disposeNotebook also clears any previous selection for this notebook.
   disposeNotebook(notebookPath);
+  if (requested) {
+    selectedPythonByNotebook.set(notebookPath, requested);
+  }
   const bridge = await ensureBridge(notebookPath);
   return { kernel: bridge.kernel };
 }
