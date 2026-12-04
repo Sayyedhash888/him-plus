@@ -3,6 +3,14 @@ import fs from 'node:fs/promises';
 import fsSync from 'node:fs';
 import path from 'node:path';
 import type { FileNode, ReadFileResult, SearchResult, SearchMatch } from '../shared/types';
+import {
+  REPLACE_MATCH_LIMIT,
+  assertReplaceIsComplete,
+  buildMatchPattern,
+  clampSearchResults,
+  replaceInText,
+  uniqueMatchPaths,
+} from './searchReplaceCore.ts';
 
 const IGNORED_DIRS = new Set([
   '.git',
@@ -219,28 +227,15 @@ async function listWorkspaceFiles(root: string, limit = 4000): Promise<string[]>
   }
 }
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
-export async function searchWorkspace(
-  root: string,
-  options: { query: string; regex?: boolean; caseSensitive?: boolean; maxResults?: number },
-): Promise<SearchResult> {
-  const started = Date.now();
-  const resolvedRoot = guardPath(assertString(root, 'Workspace'));
-  const query = assertString(options?.query, 'Search query');
-  const maxResults = Math.max(1, Math.min(options.maxResults ?? 200, 500));
-  let matcher: RegExp;
-  try {
-    matcher = new RegExp(
-      options.regex ? query : escapeRegExp(query),
-      options.caseSensitive ? 'g' : 'gi',
-    );
-  } catch (error) {
-    throw new Error(`Invalid regular expression: ${(error as Error).message}`);
-  }
-
+/**
+ * Walks the workspace and collects at most `maxResults` matches, one per line,
+ * exactly as the search panel reports them.
+ */
+async function scanWorkspace(
+  resolvedRoot: string,
+  matcher: RegExp,
+  maxResults: number,
+): Promise<{ matches: SearchMatch[]; truncated: boolean; filesScanned: number }> {
   const matches: SearchMatch[] = [];
   let filesScanned = 0;
   let truncated = false;
@@ -297,7 +292,18 @@ export async function searchWorkspace(
     }
   }
 
-  return { matches, truncated, filesScanned, elapsedMs: Date.now() - started };
+  return { matches, truncated, filesScanned };
+}
+
+export async function searchWorkspace(
+  root: string,
+  options: { query: string; regex?: boolean; caseSensitive?: boolean; maxResults?: number },
+): Promise<SearchResult> {
+  const started = Date.now();
+  const resolvedRoot = guardPath(assertString(root, 'Workspace'));
+  const matcher = buildMatchPattern(options);
+  const scan = await scanWorkspace(resolvedRoot, matcher, clampSearchResults(options.maxResults));
+  return { ...scan, elapsedMs: Date.now() - started };
 }
 
 export async function replaceInWorkspace(
@@ -305,50 +311,40 @@ export async function replaceInWorkspace(
   options: { query: string; replace: string; regex?: boolean; caseSensitive?: boolean },
 ): Promise<{ filesChanged: number; replacements: number; changedPaths: string[] }> {
   const resolvedRoot = guardPath(assertString(root, 'Workspace root'));
-  const query = options.query || '';
-  if (!query) throw new Error('Search query is required.');
-  const flags = options.caseSensitive ? 'g' : 'gi';
-  const pattern = options.regex
-    ? new RegExp(query, flags)
-    : new RegExp(query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), flags);
+  // Same pattern construction as the search, so a replace can never edit a
+  // different set of matches than the one the user was shown.
+  const pattern = buildMatchPattern(options);
+  const scan = await scanWorkspace(resolvedRoot, pattern, REPLACE_MATCH_LIMIT);
+  // Refuse before touching the disk: a truncated scan would leave matches behind.
+  assertReplaceIsComplete({ truncated: scan.truncated });
 
-  const searchResult = await searchWorkspace(resolvedRoot, {
-    query,
-    regex: options.regex,
-    caseSensitive: options.caseSensitive,
-    maxResults: 2000,
-  });
-  const uniquePaths = [...new Set(searchResult.matches.map((m) => m.path))];
+  const uniquePaths = uniqueMatchPaths(scan.matches);
   let filesChanged = 0;
   let replacements = 0;
   const changedPaths: string[] = [];
+  const skippedPaths: string[] = [];
 
   for (const absPath of uniquePaths) {
     try {
       const buf = await fs.readFile(absPath);
-      if (buf.byteLength > MAX_SEARCH_FILE_BYTES || isProbablyBinary(buf)) continue;
-      const text = buf.toString('utf8');
-      let fileCount = 0;
-      const next = text.replace(pattern, (...args) => {
-        fileCount += 1;
-        if (options.regex) {
-          return options.replace.replace(/\$(\d+)/g, (_m, group: string) => {
-            const idx = Number(group);
-            return typeof args[idx] === 'string' ? args[idx] : '';
-          });
-        }
-        return options.replace;
-      });
-      if (fileCount > 0 && next !== text) {
-        await fs.writeFile(absPath, next, 'utf8');
-        filesChanged += 1;
-        replacements += fileCount;
-        changedPaths.push(absPath);
+      if (buf.byteLength > MAX_SEARCH_FILE_BYTES || isProbablyBinary(buf)) {
+        skippedPaths.push(absPath);
+        continue;
       }
+      const text = buf.toString('utf8');
+      const result = replaceInText(text, pattern, options.replace, options.regex === true);
+      if (!result.changed) continue;
+      await fs.writeFile(absPath, result.text, 'utf8');
+      filesChanged += 1;
+      replacements += result.replacements;
+      changedPaths.push(absPath);
     } catch {
-      // Skip unreadable/locked files.
+      // A file that matched but cannot be read or written would leave the
+      // replace partial, so it is reported instead of silently skipped.
+      skippedPaths.push(absPath);
     }
   }
+  assertReplaceIsComplete({ truncated: false, skippedPaths });
   return { filesChanged, replacements, changedPaths };
 }
 

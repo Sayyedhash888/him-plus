@@ -2,6 +2,7 @@ import { app, ipcMain } from 'electron';
 import type { WebContents } from 'electron';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import fsPromises from 'node:fs/promises';
 import path from 'node:path';
 import type {
   LspDiagnosticsEvent,
@@ -13,6 +14,7 @@ import type {
   LspSymbol,
 } from '../shared/types';
 import { LspClient } from './lspClient';
+import { assertLspPathInsideWorkspace } from './lspPathGuard.ts';
 
 interface ServerConfig {
   name: string;
@@ -327,10 +329,14 @@ async function ensureDocumentOpen(filePath: string): Promise<LspClient | null> {
   if (!document) {
     const languageId = inferLanguageId(filePath);
     if (!languageId) return null;
+    // A renderer-supplied path must resolve inside the workspace before it is
+    // read. This throws rather than returning null so the refusal is visible
+    // instead of silently looking like "no language server for this file".
+    assertLspPathInsideWorkspace(workspaceRoot, filePath);
     try {
-      const stat = fs.statSync(filePath);
+      const stat = await fsPromises.stat(filePath);
       if (!stat.isFile() || stat.size > 1024 * 1024) return null;
-      const text = fs.readFileSync(filePath, 'utf8');
+      const text = await fsPromises.readFile(filePath, 'utf8');
       document = { path: filePath, languageId, text, version: 1 };
       openDocuments.set(filePath, document);
       const client = await ensureServer(languageId);
