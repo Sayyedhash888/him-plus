@@ -72,6 +72,15 @@ function startMockAdapter(): Promise<{ port: number; close(): void; sent: unknow
   });
 }
 
+/** Waits for a condition instead of a fixed delay, so a loaded machine cannot flake. */
+async function waitFor(predicate: () => boolean, timeoutMs = 2_000): Promise<void> {
+  const deadline = Date.now() + timeoutMs;
+  while (!predicate()) {
+    if (Date.now() > deadline) throw new Error('timed out waiting for the expected DAP event');
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+}
+
 test('DAP client performs the initialize/attach handshake and receives events', async () => {
   const adapter = await startMockAdapter();
   const events: Array<{ event: string; body: unknown }> = [];
@@ -84,7 +93,7 @@ test('DAP client performs the initialize/attach handshake and receives events', 
     };
     assert.equal(init.supportsConfigurationDoneRequest, true);
     await client.request('attach', { justMyCode: true });
-    await new Promise((resolve) => setTimeout(resolve, 80));
+    await waitFor(() => events.some((entry) => entry.event === 'stopped'));
     assert.ok(events.some((entry) => entry.event === 'initialized'));
     assert.ok(events.some((entry) => entry.event === 'stopped'));
 
