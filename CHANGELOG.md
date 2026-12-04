@@ -89,6 +89,27 @@ rather than a stable API commitment.
   known limitations, reporting process, and build-verification steps; README now
   has a "Trust and verification" table linking each claim to its code and test.
 
+- **New agent tools:** `spawn_subagent` / `list_subagents` delegate a focused
+  task to a child session and report its result; `lsp_definition`,
+  `lsp_references` and `lsp_symbols` expose the workspace language server to the
+  agent; `start_background_process`, `read_background_process`,
+  `stop_background_process` and `list_background_processes` run long-lived
+  commands (dev servers, watchers) and inspect their output.
+- **Per-file write leases:** concurrent Mission Control sessions serialise
+  read-modify-write on the same path, so two agents editing one file cannot
+  lose an update. Unrelated files are not blocked.
+- **Git branch operations:** the source-control panel can list, switch and
+  create branches, and pull, push, stash and pop.
+- **Search and replace:** workspace-wide replace from the search pane, with a
+  confirmation that states how many matches and files are affected.
+- **Notebook kernel picker:** discovers workspace `.venv`/`venv`/`.conda`
+  environments, conda environments and Jupyter kernelspecs, and lets a notebook
+  run against a chosen interpreter.
+- **Command palette:** quick open (`Ctrl+P`) accepts a `>` prefix to run
+  commands instead of opening files.
+- **More debug adapters:** Go through Delve, Rust/C/C++ through codelldb, and
+  custom adapters from `.him/launch.json`, in addition to Python/debugpy.
+
 ### Changed
 
 - Freebuff moved from the ACP presets to the new CLI-agent presets (its CLI has
@@ -115,12 +136,52 @@ rather than a stable API commitment.
 - No-change inline proposals no longer surface as an error; they report that the
   model proposed no changes.
 - Diff previews now use the same sanitised inline-output path.
+- **Subagents could deadlock their parent.** A child inherited Review mode, but
+  approval cards render only for the active session and spawning keeps the
+  parent active, so the child waited for a card nobody could reach and the
+  parent blocked on it indefinitely. Children are now plan-only unless the
+  parent session is Auto, cannot spawn further children, are stopped when the
+  parent is stopped, and a run that never completed is reported as a failure
+  rather than a success.
+- **A missing debug adapter crashed the app.** The adapter process was spawned
+  with no `error` listener, so an adapter that was not on `PATH` raised an
+  unhandled error in the main process. The spawn is now guarded and the failure
+  is reported in the debug log. The Python availability check also ran before
+  extension dispatch, so the Go, Rust, C/C++ and custom adapters could never
+  start on a machine without Python.
+- **Background processes leaked.** Nothing evicted finished entries and nothing
+  terminated them on quit, so shells spawned by an agent outlived the app. They
+  are now bounded and killed on `before-quit`.
+- **Search replace-all could report success on a partial replace** when the
+  match set was truncated, and its regex anchors behaved differently from the
+  search that displayed the matches.
+- **`web_fetch` corrupted fetched code.** Extracted code blocks were reinserted
+  with a string replacement, so `$&`, `$1` and `$$` in the source were expanded.
+  HTML entities were also decoded twice.
+- **Language servers could read any path on disk** and cached the result for the
+  lifetime of the app; documents are now confined to the workspace root.
+- A malformed or cyclic document-symbol response from a language server
+  overflowed the stack instead of being ignored.
 
 ### Security
 
 - Reasoning/control markup can no longer reach user files through inline edit.
 - Renderer file access is workspace-confined by default; provider API keys
   remain encrypted at rest with Electron safeStorage.
+- **Branch names are validated before they reach git.** The check accepted a
+  name beginning with `-`, which git reads as an option rather than a branch, so
+  a crafted name could turn a branch switch into other git operations. Names are
+  now rejected unless they match the set git itself accepts.
+- **Background processes are gated like foreground commands.** Auto mode
+  allowed `start_background_process` unconditionally, which meant an agent could
+  run a destructive command in a background shell without the destructive-command
+  approval that a foreground command would require.
+- **The notebook kernel picker only launches interpreters HIM+ discovered.** The
+  selected interpreter path was passed straight to a shell, so a value such as
+  `python -c "..."` ran as a command; paths are now allow-listed against the
+  discovered environments and invoked without a shell.
+- Language-server document reads are confined to the workspace root, closing a
+  path for a malicious or misconfigured server to read arbitrary files.
 
 ## [0.1.0] - 2026-11-23
 

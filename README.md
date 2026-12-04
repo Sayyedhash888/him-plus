@@ -34,12 +34,13 @@ a prebuilt HIM+ Code compatibility distribution; see
 | --- | --- |
 | **Mission Control** | Parallel HIM+ agent sessions and external ACP agents in a shared session rail, with live tool cards, plans, artifacts, changes, and terminal output. |
 | **Permissions & review** | Plan / Review / Auto presets, approval cards that show the exact command, per-session plan artifacts with comments, an accept/revert diff view, and worktree-isolated sessions. |
-| **Notebooks** | Native `.ipynb` tabs backed by a real Jupyter kernel through a Python bridge: streaming output, interrupt, restart, run-all, and a DataFrame grid. |
+| **Notebooks** | Native `.ipynb` tabs backed by a real Jupyter kernel through a Python bridge: streaming output, interrupt, restart, run-all, a kernel picker for discovered environments, and a DataFrame grid. |
 | **Data wrangling** | Live DataFrame preview over filter, sort, keep/drop columns, dropna, groupby, and value-counts; generated pandas code inserts into the notebook as a cell. |
-| **Editor & IDE** | Monaco editor, explorer, quick open, inline edit, search, image previews, resizable panels, file watcher, LSP diagnostics/hover/definition, and seven themes. |
-| **Terminal, git, debug** | Real ConPTY terminal, stage/unstage/commit/discard with Monaco diff tabs, and Python debugging over DAP with `debugpy`. |
+| **Editor & IDE** | Monaco editor, explorer, quick open and command palette, inline edit, search and replace, image previews, resizable panels, file watcher, LSP diagnostics/hover/definition, and seven themes. |
+| **Terminal, git, debug** | Real ConPTY terminal, stage/unstage/commit/discard with Monaco diff tabs plus branch/pull/push/stash, and DAP debugging for Python, Go, Rust, C/C++ and custom adapters. |
+| **Agent tooling** | Subagents, background processes, LSP definition/references/symbols tools, per-file write leases between concurrent sessions, git tools, notebook tools, and local SQLite chat history. |
 | **Completions** | FIM or chat-fallback inline completions from any compatible provider, plus optional GitHub Copilot ghost text through GitHub's official language server. |
-| **Integrations** | MCP stdio servers, ACP agent presets, a `web_fetch` agent tool, git tools, notebook tools, and local SQLite chat history. |
+| **Integrations** | MCP stdio servers, ACP agent presets, CLI-agent presets, a `web_fetch` agent tool, and local SQLite chat history. |
 | **Privacy** | No telemetry or analytics. Network traffic goes only to the providers, integrations, and URLs you or the agent request. See [PRIVACY.md](PRIVACY.md). |
 
 ## Requirements
@@ -48,7 +49,7 @@ a prebuilt HIM+ Code compatibility distribution; see
 | --- | --- | --- |
 | **Windows 10/11 x64** | Running HIM+ | Only Windows x64 is built and tested. macOS/Linux are not built. |
 | **Node.js 22.13 or newer + npm** | Development, `npm test`; GitHub Copilot FIM | Node.js 22 LTS is recommended for development. The Copilot language server specifically requires Node.js ≥ 22.13 on `PATH` when Copilot is enabled. |
-| **Python 3** | Notebooks, data grid, debugger | `python` must be on `PATH`. Install `jupyter_client`, `ipykernel`, and `pandas` for notebooks; install `debugpy` for the built-in debugger. |
+| **Python 3** | Notebooks, data grid, Python debugger | `python` must be on `PATH`. Install `jupyter_client`, `ipykernel`, and `pandas` for notebooks; install `debugpy` for the Python debugger. Other languages use their own adapter (Delve, codelldb, or a custom command) and do not need Python. |
 | **Git** | Source-control panel and worktree isolation | Optional for editing, required for the git panel and isolated agent sessions. |
 | **An OpenAI-compatible provider** | Chat, agent, inline edit, FIM | Any hosted or local endpoint that speaks OpenAI-style `/chat/completions` (and `/completions` for true FIM). |
 | **GitHub Copilot subscription** | Optional Copilot inline completions | Not required for HIM+ FIM. |
@@ -187,11 +188,16 @@ back to an in-process executor otherwise.
 
 1. **Open a notebook** from the explorer, quick open (`Ctrl+P`), or by dragging
    it in.
-2. **Run cells** with the per-cell run button or `Shift+Enter`. Use **Run all** to
+2. **Choose a kernel.** The kernel picker lists the Python interpreters HIM+
+   discovered: workspace `.venv` / `venv` / `.conda` environments, conda
+   environments, Jupyter kernelspecs, and the system `python`. Only a
+   discovered interpreter can be selected — a typed or edited path is refused,
+   so the picker cannot be used to launch an arbitrary command.
+3. **Run cells** with the per-cell run button or `Shift+Enter`. Use **Run all** to
    execute every code cell; **Interrupt** and **Restart** control the kernel.
    Outputs stream while a cell is running, and notebook edits auto-save (with an
    explicit save also available).
-3. **Inspect a DataFrame — inline, automatically.** After a cell creates or updates
+4. **Inspect a DataFrame — inline, automatically.** After a cell creates or updates
    pandas DataFrames, a compact inline view appears **inside that cell's output**
    (Settings → Appearance → *Automatic data wrangler* turns this off). It shows
    PyCharm-style column headers (type, null count, unique count, an inline
@@ -200,13 +206,13 @@ back to an in-process executor otherwise.
    Profile / Open** expand the full grid. When a notebook is **reopened**, inline
    views are reconstructed from the saved `text/html` DataFrame outputs (marked
    “saved output”), so you don't have to re-run cells to see the data.
-4. **Wrangle with a live preview.** Add filter, sort, keep, drop, dropna, groupby,
+5. **Wrangle with a live preview.** Add filter, sort, keep, drop, dropna, groupby,
    or value-counts steps. The preview runs against the captured frame, including
    a removed-row count, before any kernel work.
-5. **Generate pandas code.** **Insert code** adds the equivalent pandas cell after
+6. **Generate pandas code.** **Insert code** adds the equivalent pandas cell after
    the source cell; **Insert & run** also executes it. The generated code runs in
    the kernel on the full DataFrame, not just the preview.
-6. **Ask AI.** Use **Ask AI** on a DataFrame to send its context and your question
+7. **Ask AI.** Use **Ask AI** on a DataFrame to send its context and your question
    to the active agent. The agent can inspect notebooks with `read_notebook` and
    run cells with `run_notebook_cell`; kernel state persists between calls.
 
@@ -226,19 +232,30 @@ made by the generated pandas cells.
 - **Editing:** Monaco editor, tabs, syntax highlighting, inline diff tabs,
   explorer, search, quick open (`Ctrl+P`), and image preview tabs for raster
   images.
+- **Quick open and command palette:** `Ctrl+P` searches files by name; typing
+  `>` switches the same palette to commands.
+- **Search and replace:** workspace-wide text search with match-case and regex
+  toggles, plus replace-all behind a confirmation that states how many matches
+  and files are affected. A replace that cannot cover every match is refused
+  before anything is written, rather than silently leaving matches behind.
 - **Inline AI:** `Ctrl+K` inline edit with a fast model. Every proposal is
   **sanitised and validated before it is applied**: reasoning blocks
   (`think`/`rewrite_this`), fences, control markers, conflict markers and prose
   preambles are stripped/rejected, and the final text is re-validated right
   before writing. Covered by `tests/inlineEdit.test.ts`.
 - **LSP:** diagnostics in the Problems pane, hover, and go-to-definition for
-  TypeScript/JavaScript, Python, Rust, Go, C/C++, and custom servers.
+  TypeScript/JavaScript, Python, Rust, Go, C/C++, and custom servers. Find
+  references and document symbols are exposed to the agent
+  (`lsp_references`, `lsp_symbols`) rather than the editor UI. Documents HIM+
+  opens for a server are confined to the workspace root.
 - **Terminal:** real PTY sessions via node-pty/ConPTY with your PowerShell or
   `cmd` shell, interactive input, and resize support.
 - **Git:** status, stage/unstage, commit, discard, branch/ahead/behind metadata,
-  and Monaco diff tabs.
+  branch list/switch/create, pull, push, stash and pop, and Monaco diff tabs.
 - **Debugger:** start/stop, breakpoints, continue, step over/into/out, call stack,
-  scopes, variables, evaluate, and debug console output for Python files.
+  scopes, variables, evaluate, and debug console output. Adapters are chosen by
+  file type: `debugpy` for `.py`, Delve for `.go`, codelldb for `.rs`/`.c`/`.cpp`,
+  or a custom `adapterCommand` from `<workspace>/.him/launch.json`.
 - **Workspace:** file watcher, resizable panels with persisted sizes, and a
   persisted last-workspace selection.
 - **Appearance:** seven themes (Black, Dark Grey, Light, Marimo, Midnight,
@@ -284,6 +301,22 @@ Safety boundaries to keep in mind:
 - **Shell commands are not OS-sandboxed.** Approval gates decide *when* a command
   runs, not what it can do once allowed. Review commands before approving them,
   and avoid Auto mode in untrusted repositories.
+- **Background processes get the same gate as foreground commands.** Agents can
+  start long-lived processes (dev servers, watchers) and read or stop them.
+  `start_background_process` is a real shell, so Auto mode still pauses for
+  destructive commands there, and every process HIM+ started is killed when the
+  app quits.
+- **Subagents cannot escalate.** A child session spawned with `spawn_subagent`
+  runs plan-only unless the parent session is already Auto, cannot spawn
+  children of its own, is stopped when its parent is stopped, and reports a
+  failure when its run did not complete. This keeps a child from waiting on an
+  approval card that no one can reach while the parent is blocked on it.
+- **Concurrent sessions cannot lose a write.** Sessions take a per-file lease
+  around read-modify-write, so two agents editing the same path are serialised;
+  unrelated files are never blocked.
+- **Kernel and branch inputs are validated, not trusted.** A notebook kernel must
+  be an interpreter HIM+ discovered, and a git branch name must be one git
+  accepts (a name beginning with `-` is refused rather than read as an option).
 - **CLI agents run outside HIM+'s approval layer.** The terminal-bridge backend
   (Freebuff/Aider/etc.) is an interactive CLI in a PTY: its own permission prompts
   and tool execution are not gated by HIM+ Review mode. The chat view labels this
@@ -361,7 +394,12 @@ Every claim below is checkable in this repository without trusting the README.
 | **API keys are not stored in plaintext** | Encrypted at rest with Electron `safeStorage` (Windows DPAPI / OS credential protection), persisted as `enc:<base64>` in `config.json`; legacy plaintext keys are re-encrypted on save. Plaintext fallback only when the OS has no encryption provider — [config.ts](electron/config.ts) | Open `%APPDATA%\HIM+\config.json` and confirm provider keys begin with `enc:`; see the "Key storage" card in Settings → About |
 | **Releases are built from this repo and checksummed** | CI (`.github/workflows/build.yml`) runs tests, builds and packages on `windows-latest` for `v*` tags; `package-win.cjs` writes `SHA256SUMS.txt`. Builds are **unsigned** (no certificate is configured) | `Get-FileHash release\HIM+-win32-x64\HIM+.exe -Algorithm SHA256` and compare with `release\HIM+-win32-x64\SHA256SUMS.txt`; inspect the workflow and package script |
 | **Agent file access stays inside the workspace** | Agent file tools resolve through `workspacePath()` (rejects traversal/absolute outside paths and `.git`); the renderer file IPC is guarded by default (`Restrict file access to the workspace`, Settings → Appearance) — [paths.ts](src/lib/paths.ts), [fsops.ts](electron/fsops.ts) | `node --test tests/workspacePaths.test.ts`; try opening a path outside the workspace |
-| **Shell commands are gated, not silently run** | Review mode pauses every write/command; approval cards show the full command + cwd; destructive commands stay gated even in Auto mode. Shell commands are **not OS-sandboxed** — stated in the UI, prompt and docs | Read the "Agent permissions and safety" section; run a prompt in Review mode and inspect the approval card |
+| **Shell commands are gated, not silently run** | Review mode pauses every write/command; approval cards show the full command + cwd; destructive commands stay gated even in Auto mode, including in background processes. Shell commands are **not OS-sandboxed** — stated in the UI, prompt and docs | Read the "Agent permissions and safety" section; run a prompt in Review mode and inspect the approval card; `node --test tests/approvalPolicy.test.ts` |
+| **A replace cannot half-finish silently** | Search and replace build one matcher, refuse before writing when the match set is truncated, and fail loudly on a matched file that cannot be updated — [searchReplaceCore.ts](electron/searchReplaceCore.ts), [fsops.ts](electron/fsops.ts) | `node --test tests/searchReplaceCore.test.ts` |
+| **Language servers cannot read outside the workspace** | `ensureDocumentOpen` resolves the renderer-supplied path against the workspace root and throws on traversal, prefix-sharing siblings, or no open workspace — [lspPathGuard.ts](electron/lspPathGuard.ts) | `node --test tests/lspPathGuard.test.ts` |
+| **A notebook kernel is only ever a discovered interpreter** | Kernel selection is allow-listed against discovery results and refuses anything else; discovery commands run as fixed invocations with metacharacters rejected — [nbKernelGuard.ts](electron/nbKernelGuard.ts), [nb.ts](electron/nb.ts) | `node --test tests/nbKernelGuard.test.ts` |
+| **A subagent cannot outlive or escalate past its parent** | Child permission is derived from the parent (Auto only from Auto), recursion is blocked, and stopping the parent stops the child — [subagents.ts](src/lib/agent/subagents.ts), [tools.ts](src/lib/agent/tools.ts) | `node --test tests/subagents.test.ts` |
+| **Background processes are bounded and cleaned up** | The registry evicts finished entries, refuses to exceed its cap, and `before-quit` kills the process tree — [backgroundProcesses.ts](electron/backgroundProcesses.ts), [shell.ts](electron/shell.ts) | `node --test tests/backgroundProcesses.test.ts` |
 | **Data leaving the machine is documented** | No HIM+ telemetry/analytics/crash reporting; prompts go only to your configured provider (and Copilot only if enabled); update check is one optional manifest GET — [PRIVACY.md](PRIVACY.md) | Read the destination table in PRIVACY.md; audit network calls in `electron/` |
 | **Tests cover the editor paths** | `node:test` suites for inline edit, workspace containment, system prompt, ACP auth/diagnostics, ACP/DAP/MCP/LSP clients, notebooks, git, terminal | `npm test` (see [Tests](#tests)) |
 
@@ -428,11 +466,13 @@ npm run package:win  # portable Windows package + SHA-256 checksum
 
 `npm test` runs the `node:test` suites against TypeScript sources. The tests
 cover ACP transport, models and vision, Copilot connection and the real Copilot
-language server, DAP/debugpy, git status grouping, image paths, LSP, MCP,
-notebook kernel streaming/interrupt and wrangling, PTY/terminal input, inline
-edit, system prompt, workspace paths, version/update-manifest comparison, and
-VS Code extension helpers. Integration tests skip when an optional binary or
-package is absent. On Node 22, set
+language server, DAP/debugpy, git status grouping and branch-name validation,
+image paths, LSP client and path containment, MCP, notebook kernel
+streaming/interrupt, kernel allow-listing and wrangling, PTY/terminal input,
+inline edit, system prompt, workspace paths, agent approval policy, subagents,
+file leases, background-process lifecycle, search-and-replace, version/update-
+manifest comparison, and VS Code extension helpers. Integration tests skip when
+an optional binary or package is absent. On Node 22, set
 `NODE_OPTIONS=--experimental-strip-types` if your Node build does not strip
 TypeScript types by default (the CI workflow does this).
 
@@ -496,14 +536,18 @@ trusted just because it carries the HIM+ name.
 - **Shell commands are not OS-sandboxed.** Approval presets and file-tool
   containment are not a substitute for an OS sandbox. Run untrusted code with
   care.
-- **Debugger is Python-only** and requires `debugpy`.
+- **Debugging depends on an adapter you install.** Python needs `debugpy`, Go
+  needs Delve, Rust/C/C++ need codelldb, and any other language needs a custom
+  `adapterCommand` in `.him/launch.json`. Only the Python path is exercised by
+  the automated tests; the other adapters are wired and guarded but not
+  integration-tested here.
+- **Notebooks depend on local Python.** Missing `jupyter_client`, `ipykernel` or
+  `pandas` disables the corresponding features.
 - **Copilot FIM is a third-party integration** around GitHub's language server.
   It needs a Copilot subscription and Node.js 22.13+ on `PATH`; HIM+ is not a
   GitHub-supported IDE.
 - **Provider quality varies.** FIM fallback is a chat-completion approximation;
   true FIM requires a provider that supports `/completions`.
-- **Notebooks and debugging depend on local Python.** Missing `jupyter_client`,
-  `ipykernel`, `pandas`, or `debugpy` disables the corresponding features.
 - **ACP behaviour depends on each CLI.** Commands, auth, models, and permission
   semantics are owned by the external agent.
 - **Unsigned builds.** No code-signing certificate is configured.
