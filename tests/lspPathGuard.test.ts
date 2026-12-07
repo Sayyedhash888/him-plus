@@ -96,7 +96,9 @@ test('assertLspPathInsideWorkspace throws a clear error for an outside path', ()
 const electronDir = path.join(import.meta.dirname, '..', 'electron');
 
 test('lsp.ts reads documents asynchronously and only after the containment check', () => {
-  const source = fs.readFileSync(path.join(electronDir, 'lsp.ts'), 'utf8');
+  const source = fs
+    .readFileSync(path.join(electronDir, 'lsp.ts'), 'utf8')
+    .replaceAll('\r\n', '\n');
   const fn = /async function ensureDocumentOpen[\s\S]*?\n}\n/.exec(source)?.[0] ?? '';
   assert.ok(fn, 'could not locate ensureDocumentOpen in lsp.ts');
 

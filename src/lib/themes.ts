@@ -1,3 +1,5 @@
+import { EXTRA_THEMES } from './themesExtra.ts';
+
 export type ThemeId =
   | 'onyx'
   | 'graphite'
@@ -5,7 +7,27 @@ export type ThemeId =
   | 'marimo'
   | 'midnight'
   | 'terminal'
-  | 'sandstone';
+  | 'sandstone'
+  | 'nordic'
+  | 'vampire'
+  | 'solarized-dark'
+  | 'solarized-light'
+  | 'gruvbox-dark'
+  | 'gruvbox-light'
+  | 'tokyo-night'
+  | 'catppuccin'
+  | 'rose-pine'
+  | 'everforest'
+  | 'kanagawa'
+  | 'monokai'
+  | 'github-dark'
+  | 'github-light'
+  | 'one-dark'
+  | 'ayu-dark'
+  | 'material-ocean'
+  | 'neon-grid'
+  | 'amber-crt'
+  | 'glacier';
 
 export type ThemeMode = 'dark' | 'light';
 
@@ -641,6 +663,7 @@ export const THEMES: AppTheme[] = [
   midnight,
   terminal,
   sandstone,
+  ...EXTRA_THEMES,
 ];
 
 export const DEFAULT_THEME_ID: ThemeId = 'onyx';

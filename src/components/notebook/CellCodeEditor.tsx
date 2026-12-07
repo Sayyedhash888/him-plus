@@ -88,7 +88,7 @@ export function CellCodeEditor({
         theme={monacoThemeName(appTheme)}
         onChange={(next) => onChange(next ?? '')}
         onMount={handleMount}
-        loading={<div className="px-3 py-2 font-mono text-[10px] text-mist-ghost">LoadingÃ¢â‚¬Â¦</div>}
+        loading={<div className="px-3 py-2 font-mono text-[10px] text-mist-ghost">Loading…</div>}
         options={{
           fontFamily: FONT_FAMILY,
           fontSize: 11.5,

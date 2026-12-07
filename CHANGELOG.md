@@ -11,6 +11,14 @@ rather than a stable API commitment.
 
 ### Added
 
+- **Twenty more themes (27 presets total).** New dark presets: Nordic, Vampire,
+  Solarized Dark, Gruvbox, Tokyo Night, Catppuccin, Rose Pine, Everforest,
+  Kanagawa, Monokai, GitHub Dark, One Dark, Ayu Dark, Material Ocean, Neon Grid
+  and Amber CRT; new light presets: Solarized Light, Gruvbox Light, GitHub Light
+  and Glacier. New themes are generated from a handful of anchor colours by
+  `src/lib/themeBuilder.ts`, so every preset satisfies the full 44-token colour
+  contract, editor/terminal palettes and a text-contrast floor that a test
+  enforces. The theme menu groups presets by mode and scrolls.
 - **ACP permissions now follow the HIM+ mode:** read-only requests are
   auto-allowed in Plan/Review (no dialog), Plan denies writes/commands, Review
   prompts for them, and Auto passes them through. The dialog is classified by
@@ -129,6 +137,27 @@ rather than a stable API commitment.
 
 ### Fixed
 
+- **CLI agents drew at the wrong size.** The PTY was spawned at a fixed 120x32
+  and only resized when the terminal mounted or the panel resized, so a CLI
+  started after the view mounted (Start/Restart, or the auto-start) kept the
+  spawn size and full-screen TUIs such as Freebuff drew broken, wrapped
+  borders. The size is now pushed again as soon as the process is running, and
+  a hidden terminal no longer shrinks the PTY.
+- **Toggling Transcript and back emptied the terminal.** The xterm instance was
+  disposed with the view, discarding its scrollback. The terminal now stays
+  mounted (hidden while the transcript is shown) and replays buffered PTY
+  output when it is created, so switching sessions no longer loses history.
+- **Full-screen CLIs no longer dump mangled frames into the transcript.** The
+  transcript detects alternate-screen and cursor-addressing output, shows a
+  "switch to Terminal" notice instead of flattened frames, and persists a short
+  note rather than the raw screen.
+- **CLI sessions in IDE mode.** The AI sidebar rendered mirrored terminal output
+  as chat and its composer sent prompts to the native agent runtime, which has
+  no CLI backend. CLI sessions now show a card that opens the live terminal in
+  Mission Control, and the sidebar can start ACP and CLI agents from a profile.
+- Mojibake in UI strings (`â€”`, `â€¦`, `â†’`, `Â·`, `Ã—`) is fixed across the CLI
+  agent view, notebook view, data grid and cell editor, and a test now fails the
+  build if such text reappears.
 - Inline edit could apply model reasoning (`think` blocks, `<rewrite_this>`
   markup) to the file. Output is now sanitised (reasoning/fences/markers
   stripped) and validated before the diff is shown and again immediately before

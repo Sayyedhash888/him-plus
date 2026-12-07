@@ -65,42 +65,49 @@ export function ThemeMenu() {
               </div>
               <span className="font-mono text-[8px] text-mist-ghost">{THEMES.length} presets</span>
             </div>
-            <div className="p-1.5">
-              {THEMES.map((theme) => {
-                const active = current.id === theme.id;
-                return (
-                  <button
-                    key={theme.id}
-                    data-theme-option={theme.id}
-                    onClick={() => choose(theme.id)}
-                    className={cn(
-                      'flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors',
-                      active ? 'bg-ink-750' : 'hover:bg-ink-750/60',
+            <div className="thin-scrollbar max-h-[70vh] overflow-y-auto p-1.5">
+              {(['dark', 'light'] as const).map((mode) => (
+                <div key={mode}>
+                  <div className="flex items-center gap-1 px-2 pb-1 pt-1 text-[8px] font-semibold uppercase tracking-[0.14em] text-mist-ghost">
+                    {mode === 'dark' ? (
+                      <Moon size={8} className="text-azure" />
+                    ) : (
+                      <Sun size={8} className="text-sand" />
                     )}
-                  >
-                    <ThemeSwatch themeId={theme.id} />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[10.5px] font-medium text-mist-bright">
-                          {theme.name}
-                        </span>
-                        {theme.tag && (
-                          <span className="rounded border border-line px-1 text-[7px] uppercase tracking-[0.1em] text-mist-faint">
-                            {theme.tag}
-                          </span>
+                    {mode === 'dark' ? 'Dark' : 'Light'}
+                  </div>
+                  {THEMES.filter((theme) => theme.mode === mode).map((theme) => {
+                    const active = current.id === theme.id;
+                    return (
+                      <button
+                        key={theme.id}
+                        data-theme-option={theme.id}
+                        onClick={() => choose(theme.id)}
+                        className={cn(
+                          'flex w-full items-center gap-2.5 rounded-md px-2 py-1.5 text-left transition-colors',
+                          active ? 'bg-ink-750' : 'hover:bg-ink-750/60',
                         )}
-                        {theme.mode === 'light' ? (
-                          <Sun size={8} className="text-sand" />
-                        ) : (
-                          <Moon size={8} className="text-azure" />
-                        )}
-                      </div>
-                      <div className="truncate text-[8.5px] text-mist-ghost">{theme.blurb}</div>
-                    </div>
-                    {active && <Check size={11} className="shrink-0 text-accent" />}
-                  </button>
-                );
-              })}
+                      >
+                        <ThemeSwatch themeId={theme.id} />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-[10.5px] font-medium text-mist-bright">
+                              {theme.name}
+                            </span>
+                            {theme.tag && (
+                              <span className="rounded border border-line px-1 text-[7px] uppercase tracking-[0.1em] text-mist-faint">
+                                {theme.tag}
+                              </span>
+                            )}
+                          </div>
+                          <div className="truncate text-[8.5px] text-mist-ghost">{theme.blurb}</div>
+                        </div>
+                        {active && <Check size={11} className="shrink-0 text-accent" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              ))}
             </div>
           </div>
         </>

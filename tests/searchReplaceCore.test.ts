@@ -201,7 +201,9 @@ test('a file that matched but could not be updated fails loudly', () => {
 const electronDir = path.join(import.meta.dirname, '..', 'electron');
 
 test('fsops.ts replaceInWorkspace scans with the replace limit and fails loudly', () => {
-  const source = fs.readFileSync(path.join(electronDir, 'fsops.ts'), 'utf8');
+  const source = fs
+    .readFileSync(path.join(electronDir, 'fsops.ts'), 'utf8')
+    .replaceAll('\r\n', '\n');
   const fn = /export async function replaceInWorkspace[\s\S]*?\n}\n/.exec(source)?.[0] ?? '';
   assert.ok(fn, 'could not locate replaceInWorkspace in fsops.ts');
   assert.match(fn, /REPLACE_MATCH_LIMIT/, 'replace must scan with the replace limit');

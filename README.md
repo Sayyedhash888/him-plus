@@ -36,7 +36,7 @@ a prebuilt HIM+ Code compatibility distribution; see
 | **Permissions & review** | Plan / Review / Auto presets, approval cards that show the exact command, per-session plan artifacts with comments, an accept/revert diff view, and worktree-isolated sessions. |
 | **Notebooks** | Native `.ipynb` tabs backed by a real Jupyter kernel through a Python bridge: streaming output, interrupt, restart, run-all, a kernel picker for discovered environments, and a DataFrame grid. |
 | **Data wrangling** | Live DataFrame preview over filter, sort, keep/drop columns, dropna, groupby, and value-counts; generated pandas code inserts into the notebook as a cell. |
-| **Editor & IDE** | Monaco editor, explorer, quick open and command palette, inline edit, search and replace, image previews, resizable panels, file watcher, LSP diagnostics/hover/definition, and seven themes. |
+| **Editor & IDE** | Monaco editor, explorer, quick open and command palette, inline edit, search and replace, image previews, resizable panels, file watcher, LSP diagnostics/hover/definition, and 27 themes. |
 | **Terminal, git, debug** | Real ConPTY terminal, stage/unstage/commit/discard with Monaco diff tabs plus branch/pull/push/stash, and DAP debugging for Python, Go, Rust, C/C++ and custom adapters. |
 | **Agent tooling** | Subagents, background processes, LSP definition/references/symbols tools, per-file write leases between concurrent sessions, git tools, notebook tools, and local SQLite chat history. |
 | **Completions** | FIM or chat-fallback inline completions from any compatible provider, plus optional GitHub Copilot ghost text through GitHub's official language server. |
@@ -258,8 +258,11 @@ made by the generated pandas cells.
   or a custom `adapterCommand` from `<workspace>/.him/launch.json`.
 - **Workspace:** file watcher, resizable panels with persisted sizes, and a
   persisted last-workspace selection.
-- **Appearance:** seven themes (Black, Dark Grey, Light, Marimo, Midnight,
-  Terminal, Sandstone) and optional keyboard sounds.
+- **Appearance:** 27 themes — Black, Dark Grey, Light, Marimo, Midnight,
+  Terminal and Sandstone plus 20 generated presets (Nordic, Vampire, Solarized
+  Dark/Light, Gruvbox, Gruvbox Light, Tokyo Night, Catppuccin, Rose Pine,
+  Everforest, Kanagawa, Monokai, GitHub Dark/Light, One Dark, Ayu Dark,
+  Material Ocean, Neon Grid, Amber CRT, Glacier) — and optional keyboard sounds.
 
 ### Keyboard shortcuts
 

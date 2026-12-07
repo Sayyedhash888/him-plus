@@ -608,7 +608,7 @@ export function NotebookView({ tab }: { tab: EditorTab }) {
         <button
           onClick={saveNotebook}
           className="flex h-6 items-center gap-1 rounded border border-line px-2 text-[9px] text-mist-faint transition-colors hover:text-mist"
-          title="Save notebook (Ctrl+S) â€” also auto-saves after edits"
+          title="Save notebook (Ctrl+S) — also auto-saves after edits"
         >
           <Save size={9} /> Save
         </button>
@@ -742,7 +742,7 @@ export function NotebookView({ tab }: { tab: EditorTab }) {
                   }}
                   spellCheck={false}
                   rows={Math.min(16, Math.max(2, cell.source.split('\n').length))}
-                  placeholder="Write Markdownâ€¦"
+                  placeholder="Write Markdown…"
                   className="block w-full resize-y rounded border border-line/70 bg-ink-950 px-3 py-2 font-mono text-[11px] leading-[1.7] text-mist-bright outline-none focus:border-accent/40"
                 />
               ) : (

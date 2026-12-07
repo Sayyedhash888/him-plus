@@ -1950,7 +1950,7 @@ export function SettingsModal() {
                   <div>
                     <SectionLabel>Theme</SectionLabel>
                     <p className="mt-1 text-[10px] text-mist-faint">
-                      7 presets. The editor, terminal, diffs and every surface switch together.
+                      {THEMES.length} presets. The editor, terminal, diffs and every surface switch together.
                     </p>
                   </div>
                   <span className="rounded border border-line bg-ink-850 px-1.5 py-0.5 font-mono text-[8.5px] text-mist-faint">

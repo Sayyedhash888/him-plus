@@ -33,5 +33,105 @@
     "label": "HIM+ Sandstone",
     "uiTheme": "vs-dark",
     "path": "./themes/him-sandstone-color-theme.json"
+  },
+  {
+    "label": "HIM+ Nordic",
+    "uiTheme": "vs-dark",
+    "path": "./themes/him-nordic-color-theme.json"
+  },
+  {
+    "label": "HIM+ Vampire",
+    "uiTheme": "vs-dark",
+    "path": "./themes/him-vampire-color-theme.json"
+  },
+  {
+    "label": "HIM+ Solarized Dark",
+    "uiTheme": "vs-dark",
+    "path": "./themes/him-solarized-dark-color-theme.json"
+  },
+  {
+    "label": "HIM+ Solarized Light",
+    "uiTheme": "vs",
+    "path": "./themes/him-solarized-light-color-theme.json"
+  },
+  {
+    "label": "HIM+ Gruvbox",
+    "uiTheme": "vs-dark",
+    "path": "./themes/him-gruvbox-dark-color-theme.json"
+  },
+  {
+    "label": "HIM+ Gruvbox Light",
+    "uiTheme": "vs",
+    "path": "./themes/him-gruvbox-light-color-theme.json"
+  },
+  {
+    "label": "HIM+ Tokyo Night",
+    "uiTheme": "vs-dark",
+    "path": "./themes/him-tokyo-night-color-theme.json"
+  },
+  {
+    "label": "HIM+ Catppuccin",
+    "uiTheme": "vs-dark",
+    "path": "./themes/him-catppuccin-color-theme.json"
+  },
+  {
+    "label": "HIM+ Rose Pine",
+    "uiTheme": "vs-dark",
+    "path": "./themes/him-rose-pine-color-theme.json"
+  },
+  {
+    "label": "HIM+ Everforest",
+    "uiTheme": "vs-dark",
+    "path": "./themes/him-everforest-color-theme.json"
+  },
+  {
+    "label": "HIM+ Kanagawa",
+    "uiTheme": "vs-dark",
+    "path": "./themes/him-kanagawa-color-theme.json"
+  },
+  {
+    "label": "HIM+ Monokai",
+    "uiTheme": "vs-dark",
+    "path": "./themes/him-monokai-color-theme.json"
+  },
+  {
+    "label": "HIM+ GitHub Dark",
+    "uiTheme": "vs-dark",
+    "path": "./themes/him-github-dark-color-theme.json"
+  },
+  {
+    "label": "HIM+ GitHub Light",
+    "uiTheme": "vs",
+    "path": "./themes/him-github-light-color-theme.json"
+  },
+  {
+    "label": "HIM+ One Dark",
+    "uiTheme": "vs-dark",
+    "path": "./themes/him-one-dark-color-theme.json"
+  },
+  {
+    "label": "HIM+ Ayu Dark",
+    "uiTheme": "vs-dark",
+    "path": "./themes/him-ayu-dark-color-theme.json"
+  },
+  {
+    "label": "HIM+ Material Ocean",
+    "uiTheme": "vs-dark",
+    "path": "./themes/him-material-ocean-color-theme.json"
+  },
+  {
+    "label": "HIM+ Neon Grid",
+    "uiTheme": "vs-dark",
+    "path": "./themes/him-neon-grid-color-theme.json"
+  },
+  {
+    "label": "HIM+ Amber CRT",
+    "uiTheme": "vs-dark",
+    "path": "./themes/him-amber-crt-color-theme.json"
+  },
+  {
+    "label": "HIM+ Glacier",
+    "uiTheme": "vs",
+    "path": "./themes/him-glacier-color-theme.json"
   }
 ]

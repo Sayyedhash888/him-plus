@@ -22,6 +22,7 @@ import {
   ShieldAlert,
   Sparkles,
   Terminal,
+  TerminalSquare,
   Trash2,
   Wrench,
   X,
@@ -34,6 +35,7 @@ import {
   truncate,
 } from '../../lib/utils';
 import { useAgentUiStore } from '../../store/agentUi';
+import { useConfigStore } from '../../store/config';
 import { useCoreStore } from '../../store/core';
 import { useEditorStore } from '../../store/editor';
 import { useSessionStore } from '../../store/sessions';
@@ -337,12 +339,45 @@ function SessionEmpty({ session, onSeed }: { session: AgentSession; onSeed(text:
   );
 }
 
+function CliSessionCard({ session, onOpen }: { session: AgentSession; onOpen(): void }) {
+  return (
+    <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-6 text-center">
+      <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-sand/25 bg-sand/[0.05]">
+        <TerminalSquare size={15} className="text-sand" />
+      </div>
+      <div className="mt-3 text-[11px] font-semibold text-mist-bright">
+        {session.title} runs in a real terminal
+      </div>
+      <p className="mt-1 max-w-[260px] text-[9px] leading-relaxed text-mist-faint">
+        CLI agents draw their own interface, so their output cannot be shown as a chat. Mission
+        Control has the live terminal, the start/stop controls and the transcript.
+      </p>
+      <Button
+        size="sm"
+        variant="primary"
+        icon={<Maximize2 size={11} />}
+        onClick={onOpen}
+      >
+        Open in Mission Control
+      </Button>
+    </div>
+  );
+}
+
 export function AiSidebar({ active, width = 344 }: { active: boolean; width?: number }) {
   const sessions = useSessionStore((state) => state.sessions);
   const activeId = useSessionStore((state) => state.activeId);
   const setActive = useSessionStore((state) => state.setActive);
   const toggleAiPanel = useEditorStore((state) => state.toggleAiPanel);
   const session = sessions.find((item) => item.id === activeId) || null;
+  const config = useConfigStore((state) => state.config);
+  const workspace = useCoreStore((state) => state.workspace);
+  const acpProfiles = (config?.acpAgents || []).filter(
+    (profile) => profile.enabled && profile.command.trim(),
+  );
+  const cliProfiles = (config?.cliAgents || []).filter(
+    (profile) => profile.enabled && profile.command.trim(),
+  );
   const [selectorOpen, setSelectorOpen] = useState(false);
   const [seed, setSeed] = useState<ComposerSeed | null>(null);
   const selectorRef = useRef<HTMLDivElement>(null);
@@ -382,6 +417,15 @@ export function AiSidebar({ active, width = 344 }: { active: boolean; width?: nu
     if (session) useSessionStore.getState().setActive(session.id);
     useAgentUiStore.getState().setInspectorOpen(true);
     switchMode('agent');
+  };
+
+  const spawnProfile = async (options: { acpProfileId?: string; cliProfileId?: string }) => {
+    setSelectorOpen(false);
+    const created = await createAgent(options);
+    if (!created) return;
+    useSessionStore.getState().setActive(created.id);
+    // ACP and CLI agents only render in Mission Control.
+    if (options.acpProfileId || options.cliProfileId) switchMode('agent');
   };
 
   return (
@@ -456,6 +500,45 @@ export function AiSidebar({ active, width = 344 }: { active: boolean; width?: nu
                     </button>
                   ))}
                 </div>
+                {(acpProfiles.length > 0 || cliProfiles.length > 0) && (
+                  <div className="border-t border-line p-1">
+                    <div className="px-2 pb-1 pt-0.5 text-[8px] font-semibold uppercase tracking-[0.14em] text-mist-ghost">
+                      Start from profile
+                    </div>
+                    {acpProfiles.map((profile) => (
+                      <button
+                        key={`acp-${profile.id}`}
+                        disabled={!workspace}
+                        onClick={() => void spawnProfile({ acpProfileId: profile.id })}
+                        className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-ink-750/60 disabled:opacity-40"
+                      >
+                        <Bot size={10} className="shrink-0 text-accent" />
+                        <span className="min-w-0 flex-1 truncate text-[10px] text-mist">
+                          {profile.name}
+                        </span>
+                        <span className="font-mono text-[7px] uppercase tracking-wide text-mist-ghost">
+                          ACP
+                        </span>
+                      </button>
+                    ))}
+                    {cliProfiles.map((profile) => (
+                      <button
+                        key={`cli-${profile.id}`}
+                        disabled={!workspace}
+                        onClick={() => void spawnProfile({ cliProfileId: profile.id })}
+                        className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-ink-750/60 disabled:opacity-40"
+                      >
+                        <TerminalSquare size={10} className="shrink-0 text-sand" />
+                        <span className="min-w-0 flex-1 truncate text-[10px] text-mist">
+                          {profile.name}
+                        </span>
+                        <span className="font-mono text-[7px] uppercase tracking-wide text-mist-ghost">
+                          CLI
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             </>
           )}
@@ -496,6 +579,8 @@ export function AiSidebar({ active, width = 344 }: { active: boolean; width?: nu
 
       {!session ? (
         <NoSession />
+      ) : session.backend === 'cli' ? (
+        <CliSessionCard session={session} onOpen={openAgentMode} />
       ) : visibleMessages.length === 0 ? (
         <SessionEmpty session={session} onSeed={(text) => setSeed({ text, nonce: Date.now() + Math.random() })} />
       ) : (
@@ -524,7 +609,7 @@ export function AiSidebar({ active, width = 344 }: { active: boolean; width?: nu
         </div>
       )}
 
-      {session && (
+      {session && session.backend !== 'cli' && (
         <AgentComposer
           session={session}
           seed={seed}

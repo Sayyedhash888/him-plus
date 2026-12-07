@@ -275,7 +275,7 @@ export function DataGrid({
     if (column.top?.length) {
       parts.push(`top: ${column.top.map((item) => `${item.value} (${item.count})`).join(', ')}`);
     }
-    return parts.join(' Â· ');
+    return parts.join(' · ');
   };
 
   const askAgent = () => {
@@ -319,7 +319,7 @@ export function DataGrid({
                 >
                   <span className="truncate">{name}</span>
                   <span className="text-mist-ghost">
-                    {frames[name].shape[0]}Ã—{frames[name].shape[1]}
+                    {frames[name].shape[0]}×{frames[name].shape[1]}
                   </span>
                 </button>
               ))}
@@ -327,12 +327,12 @@ export function DataGrid({
           )}
         </div>
         <span className="font-mono text-[8.5px] text-mist-ghost">
-          {preview.rows.length} of {frame.shape[0]} rows Â· {preview.columns.length} cols
+          {preview.rows.length} of {frame.shape[0]} rows · {preview.columns.length} cols
         </span>
         <input
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Filter visible rowsâ€¦"
+          placeholder="Filter visible rows…"
           className="ml-auto h-5 w-[170px] rounded border border-line bg-ink-950 px-1.5 font-mono text-[9px] text-mist-bright outline-none placeholder:text-mist-ghost focus:border-accent/40"
         />
         <button
@@ -730,7 +730,7 @@ export function DataGrid({
         >
           <Copy size={8} /> CSV
         </button>
-        <span>Click a column header to sort Â· hover for column stats</span>
+        <span>Click a column header to sort · hover for column stats</span>
       </div>
 
       {profileOpen && (

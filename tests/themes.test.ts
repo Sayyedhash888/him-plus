@@ -1,0 +1,129 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  DEFAULT_THEME_ID,
+  THEMES,
+  getTheme,
+  themePreviewColors,
+  xtermTheme,
+} from '../src/lib/themes.ts';
+
+const HEX = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
+
+const COLOR_KEYS = Object.keys(THEMES[0].colors);
+const EDITOR_KEYS = Object.keys(THEMES[0].editor);
+const SYNTAX_KEYS = Object.keys(THEMES[0].editor.syntax);
+const TERMINAL_KEYS = Object.keys(THEMES[0].terminal);
+const XTERM_KEYS = [
+  'background',
+  'foreground',
+  'cursor',
+  'cursorAccent',
+  'selectionBackground',
+  'selectionForeground',
+  'black',
+  'red',
+  'green',
+  'yellow',
+  'blue',
+  'magenta',
+  'cyan',
+  'white',
+  'brightBlack',
+  'brightRed',
+  'brightGreen',
+  'brightYellow',
+  'brightBlue',
+  'brightMagenta',
+  'brightCyan',
+  'brightWhite',
+];
+
+function channel(hex: string, offset: number): number {
+  const value = hex.replace('#', '');
+  const full = value.length === 3 ? value.replace(/./g, '$&$&') : value;
+  return Number.parseInt(full.slice(offset, offset + 2), 16) / 255;
+}
+
+function luminance(hex: string): number {
+  const linear = [0, 2, 4].map((offset) => {
+    const raw = channel(hex, offset);
+    return raw <= 0.03928 ? raw / 12.92 : ((raw + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+}
+
+function contrast(a: string, b: string): number {
+  const [light, dark] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (light + 0.05) / (dark + 0.05);
+}
+
+test('ships at least a dozen and a half themes', () => {
+  assert.ok(THEMES.length >= 25, `expected at least 25 themes, found ${THEMES.length}`);
+});
+
+test('theme ids and names are unique', () => {
+  const ids = THEMES.map((theme) => theme.id);
+  const names = THEMES.map((theme) => theme.name);
+  assert.equal(new Set(ids).size, ids.length);
+  assert.equal(new Set(names).size, names.length);
+});
+
+test('every theme defines the full colour contract', () => {
+  for (const theme of THEMES) {
+    for (const key of COLOR_KEYS) {
+      const value = (theme.colors as Record<string, string>)[key];
+      assert.ok(HEX.test(value), `${theme.id}.colors.${key} is not a hex colour: ${value}`);
+    }
+    for (const key of EDITOR_KEYS) {
+      if (key === 'syntax') continue;
+      const value = (theme.editor as unknown as Record<string, string>)[key];
+      assert.ok(HEX.test(value), `${theme.id}.editor.${key} is not a hex colour: ${value}`);
+    }
+    for (const key of SYNTAX_KEYS) {
+      const value = (theme.editor.syntax as Record<string, string>)[key];
+      assert.ok(HEX.test(value), `${theme.id}.editor.syntax.${key} is not a hex colour: ${value}`);
+    }
+    for (const key of TERMINAL_KEYS) {
+      const value = (theme.terminal as Record<string, string>)[key];
+      assert.ok(HEX.test(value), `${theme.id}.terminal.${key} is not a hex colour: ${value}`);
+    }
+    assert.ok(HEX.test(theme.scrollbar.thumb), `${theme.id}.scrollbar.thumb`);
+    assert.ok(HEX.test(theme.scrollbar.hover), `${theme.id}.scrollbar.hover`);
+    assert.ok(theme.blurb.trim().length > 0, `${theme.id} needs a blurb`);
+  }
+});
+
+test('body text stays readable on every theme background', () => {
+  for (const theme of THEMES) {
+    const bright = contrast(theme.colors.mistBright, theme.colors.ink900);
+    const body = contrast(theme.colors.mist, theme.colors.ink900);
+    assert.ok(bright >= 4.5, `${theme.id}: mistBright on ink900 is ${bright.toFixed(2)}:1`);
+    assert.ok(body >= 3, `${theme.id}: mist on ink900 is ${body.toFixed(2)}:1`);
+  }
+});
+
+test('both light and dark themes are well represented', () => {
+  const light = THEMES.filter((theme) => theme.mode === 'light').length;
+  const dark = THEMES.filter((theme) => theme.mode === 'dark').length;
+  assert.ok(light >= 6, `expected at least 6 light themes, found ${light}`);
+  assert.ok(dark >= 18, `expected at least 18 dark themes, found ${dark}`);
+});
+
+test('every theme id resolves and unknown ids fall back to the default', () => {
+  for (const theme of THEMES) {
+    assert.equal(getTheme(theme.id).id, theme.id);
+  }
+  assert.equal(getTheme('does-not-exist').id, DEFAULT_THEME_ID);
+  assert.equal(getTheme(null).id, DEFAULT_THEME_ID);
+});
+
+test('the xterm palette is complete for every theme', () => {
+  for (const theme of THEMES) {
+    const palette = xtermTheme(theme);
+    for (const key of XTERM_KEYS) {
+      assert.ok(HEX.test(palette[key]), `${theme.id} xterm ${key}: ${palette[key]}`);
+    }
+    assert.equal(themePreviewColors(theme).length, 4);
+  }
+});

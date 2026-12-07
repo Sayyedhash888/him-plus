@@ -16,6 +16,7 @@ import {
 import type { AgentSession } from '../../types';
 import { him } from '../../lib/bridge';
 import { cn, uid } from '../../lib/utils';
+import { isFullScreenTui } from '../../lib/cliTerminal';
 import { compactCliConversation } from '../../lib/actions';
 import {
   clipCliOutput,
@@ -56,17 +57,24 @@ const CLI_TERMINAL_THEME: ITheme = {
   brightWhite: '#ffffff',
 };
 
+/** Cap on buffered PTY output replayed into a freshly mounted terminal. */
+const REPLAY_CHARS = 150_000;
+
 function RawTerminal({
   sessionId,
   focusNonce = 0,
+  active = false,
   onLine,
 }: {
   sessionId: string;
   focusNonce?: number;
+  /** True once the PTY process exists, so its size can be pushed again. */
+  active?: boolean;
   onLine?(line: string): void;
 }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const termRef = useRef<XTerm | null>(null);
+  const fitRef = useRef<FitAddon | null>(null);
   const lineBufferRef = useRef('');
   const lineEscapeRef = useRef(false);
 
@@ -89,15 +97,38 @@ function RawTerminal({
     term.loadAddon(fit);
     term.open(container);
     termRef.current = term;
-    try {
-      fit.fit();
-      void him.cliAgent.resize(sessionId, term.cols, term.rows);
-    } catch {
-      // ignore
-    }
+    fitRef.current = fit;
+
+    const syncSize = () => {
+      // A hidden container reports a zero box; fitting then would shrink the PTY
+      // to its minimum and wrap the CLI's screen.
+      if (container.clientWidth === 0 || container.clientHeight === 0) return;
+      try {
+        fit.fit();
+        void him.cliAgent.resize(sessionId, term.cols, term.rows);
+      } catch {
+        // ignore
+      }
+    };
+
+    // Replay what the store already buffered, then stream live data. The
+    // snapshot and the subscription happen in one synchronous block, so no
+    // chunk can slip between them.
+    const replay = (useCliStore.getState().sessions[sessionId]?.segments || [])
+      .map((segment) => segment.raw)
+      .join('');
+    let live = false;
+    const pending: string[] = [];
     const offData = him.cliAgent.onData(({ sessionId: id, data }) => {
-      if (id === sessionId) term.write(data);
+      if (id !== sessionId) return;
+      if (live) term.write(data);
+      else pending.push(data);
     });
+    if (replay) term.write(replay.slice(-REPLAY_CHARS));
+    live = true;
+    for (const chunk of pending) term.write(chunk);
+
+    syncSize();
     const inputDisposable = term.onData((data) => {
       void him.cliAgent.input(sessionId, data);
       if (!onLine) return;
@@ -152,14 +183,7 @@ function RawTerminal({
       }
       return true;
     });
-    const onResize = () => {
-      try {
-        fit.fit();
-        void him.cliAgent.resize(sessionId, term.cols, term.rows);
-      } catch {
-        // ignore
-      }
-    };
+    const onResize = () => syncSize();
     const observer = new ResizeObserver(onResize);
     observer.observe(container);
     // Do not steal focus on mount: the chat composer below should be the
@@ -170,6 +194,7 @@ function RawTerminal({
       inputDisposable.dispose();
       term.dispose();
       termRef.current = null;
+      fitRef.current = null;
     };
   }, [sessionId]);
 
@@ -177,6 +202,24 @@ function RawTerminal({
     if (!focusNonce) return;
     termRef.current?.focus();
   }, [focusNonce]);
+
+  useEffect(() => {
+    // The PTY is spawned after this view mounts, so the size has to be pushed
+    // again once the process exists — otherwise a full-screen CLI keeps the
+    // 120x32 it started with and draws broken borders in a narrower panel.
+    if (!active) return;
+    const container = containerRef.current;
+    const term = termRef.current;
+    const fit = fitRef.current;
+    if (!container || !term || !fit) return;
+    if (container.clientWidth === 0 || container.clientHeight === 0) return;
+    try {
+      fit.fit();
+      void him.cliAgent.resize(sessionId, term.cols, term.rows);
+    } catch {
+      // ignore
+    }
+  }, [active, sessionId]);
 
   return (
     <div
@@ -218,7 +261,7 @@ export function CliAgentView({ session }: { session: AgentSession }) {
 
   const start = async () => {
     if (!profile || !profile.command.trim()) {
-      setError(session.id, 'No CLI command configured. Add one in Settings â†’ Integrations â†’ CLI agents.');
+      setError(session.id, 'No CLI command configured. Add one in Settings → Integrations → CLI agents.');
       return;
     }
     setBusy(true);
@@ -275,15 +318,24 @@ export function CliAgentView({ session }: { session: AgentSession }) {
       restored.length > 0 ? segmentText(restored[restored.length - 1]) : null;
   }, [session.id, session.messages]);
 
+  const mirrorContent = (segment: { raw: string } | undefined, text: string): string =>
+    isFullScreenTui(segment?.raw || '')
+      ? `[${profile?.name || 'The CLI'} is drawing a full-screen interface. Open the Terminal view to read it.]`
+      : clipCliOutput(text);
+
   const finalizeLiveAssistant = () => {
     const messageId = liveAssistantIdRef.current;
     if (!messageId) return;
     const segments = useCliStore.getState().sessions[session.id]?.segments || [];
-    const tail = segments.length > 0 ? segmentText(segments[segments.length - 1]) : '';
+    const last = segments.length > 0 ? segments[segments.length - 1] : undefined;
+    const tail = last ? segmentText(last) : '';
     if (tail) {
       useSessionStore
         .getState()
-        .patchMessage(session.id, messageId, { content: clipCliOutput(tail), streaming: false });
+        .patchMessage(session.id, messageId, {
+          content: mirrorContent(last, tail),
+          streaming: false,
+        });
     } else {
       useSessionStore.getState().patchMessage(session.id, messageId, { streaming: false });
     }
@@ -429,6 +481,11 @@ export function CliAgentView({ session }: { session: AgentSession }) {
     [segments],
   );
 
+  const fullScreen = useMemo(
+    () => isFullScreenTui(segments.map((segment) => segment.raw).join('')),
+    [segments],
+  );
+
   const latestOutput = output.length > 0 ? output[output.length - 1].text : '';
 
   useEffect(() => {
@@ -450,8 +507,9 @@ export function CliAgentView({ session }: { session: AgentSession }) {
     patchTimerRef.current = window.setTimeout(() => {
       const messageId = liveAssistantIdRef.current;
       if (!messageId) return;
+      const lastSegment = segmentsNow[segmentsNow.length - 1];
       useSessionStore.getState().patchMessage(session.id, messageId, {
-        content: clipCliOutput(latestOutput),
+        content: mirrorContent(lastSegment, latestOutput),
       });
       const tokens = estimateTokens(latestOutput);
       const delta = Math.max(0, tokens - outputTokensRef.current);
@@ -614,21 +672,24 @@ export function CliAgentView({ session }: { session: AgentSession }) {
         <AlertTriangle size={10} className="mt-0.5 shrink-0" />
         <span>
           {profile?.name || 'The CLI'} runs directly in a real terminal (PTY). HIM+ approvals,
-          Review mode and diff review do not apply â€” the CLI uses its own tools and permissions.
+          Review mode and diff review do not apply — the CLI uses its own tools and permissions.
           Interactive screens belong in <strong>Terminal</strong>; <strong>Transcript</strong> is
           best-effort text extraction for line-oriented CLIs and is unreliable for full-screen TUIs.
         </span>
       </div>
 
-      {rawOpen ? (
-        <div className="min-h-0 flex-1">
-          <RawTerminal
-            sessionId={session.id}
-            focusNonce={focusNonce}
-            onLine={mirrorTerminalLine}
-          />
-        </div>
-      ) : (
+      {/* The terminal stays mounted so toggling to Transcript and back keeps its
+          scrollback and the PTY keeps the panel's real size. */}
+      <div className={cn('min-h-0 flex-1', !rawOpen && 'hidden')}>
+        <RawTerminal
+          sessionId={session.id}
+          focusNonce={focusNonce}
+          active={status === 'running'}
+          onLine={mirrorTerminalLine}
+        />
+      </div>
+
+      {!rawOpen && (
         <div
           ref={scrollRef}
           className="thin-scrollbar min-h-0 flex-1 overflow-y-auto px-4 py-3"
@@ -642,13 +703,32 @@ export function CliAgentView({ session }: { session: AgentSession }) {
             <div className="mt-10 flex flex-col items-center gap-2 text-center">
               <TerminalSquare size={18} className="text-mist-faint" />
               <div className="text-[10px] font-medium text-mist">
-                {running ? 'Starting the CLIâ€¦' : 'CLI agent is idle'}
+                {running ? 'Starting the CLI…' : 'CLI agent is idle'}
               </div>
               <p className="max-w-[420px] text-[9px] leading-relaxed text-mist-ghost">
                 Transcript is experimental text extraction. Full-screen TUIs (Freebuff and similar)
-                render correctly only in <strong>Terminal</strong> â€” switch back using the button
+                render correctly only in <strong>Terminal</strong> — switch back using the button
                 above.
               </p>
+            </div>
+          )}
+          {fullScreen && (
+            <div className="mb-3 flex items-start gap-2 rounded border border-sand/25 bg-sand/[0.035] px-2.5 py-2 text-[9px] leading-relaxed text-sand-soft">
+              <AlertTriangle size={10} className="mt-0.5 shrink-0" />
+              <span>
+                {profile?.name || 'This CLI'} paints a full-screen interface, so its frames cannot
+                be flattened into text. Prompts you sent are kept below; switch to{' '}
+                <button
+                  onClick={() => {
+                    setRawOpen(true);
+                    setFocusNonce((value) => value + 1);
+                  }}
+                  className="underline decoration-sand/50 underline-offset-2 hover:text-sand"
+                >
+                  Terminal
+                </button>{' '}
+                to see and drive the CLI.
+              </span>
             </div>
           )}
           <div className="space-y-2">
@@ -661,7 +741,7 @@ export function CliAgentView({ session }: { session: AgentSession }) {
                     </div>
                   </div>
                 )}
-                {segment.text && (
+                {segment.text && !fullScreen && (
                   <pre className="thin-scrollbar overflow-x-auto whitespace-pre-wrap break-words rounded border border-line/60 bg-ink-950/70 px-2.5 py-2 font-mono text-[10px] leading-[1.55] text-mist-dim">
                     {segment.text}
                   </pre>

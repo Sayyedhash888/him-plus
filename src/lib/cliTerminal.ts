@@ -45,3 +45,18 @@ export function appendCliOutput(current: string, chunk: string, maxChars = 200_0
   const next = `${current}${chunk}`;
   return next.length > maxChars ? next.slice(next.length - maxChars) : next;
 }
+
+const ALT_SCREEN_ENTER = /\u001b\[\?(?:1049|1047|47)h/;
+const CURSOR_POSITION = /\u001b\[\d*;?\d*H/g;
+
+/**
+ * True when the stream is a full-screen interface rather than line-oriented
+ * output. Such programs repaint the screen with absolute cursor moves, which
+ * the flat transcript cannot represent, so the chat view must defer to the
+ * real terminal instead of showing mangled frames.
+ */
+export function isFullScreenTui(raw: string): boolean {
+  if (!raw) return false;
+  if (ALT_SCREEN_ENTER.test(raw)) return true;
+  return (raw.match(CURSOR_POSITION) || []).length >= 3;
+}
