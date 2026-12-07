@@ -11,6 +11,13 @@ rather than a stable API commitment.
 
 ### Added
 
+- **Settings is reachable by mouse in HIM+ Code.** The extension now contributes
+  `HIM+: Open Settings`, a `⚙ Settings` button in the status bar, and a
+  **Settings** link in the chat panel footer that opens the editor settings
+  filtered to `him.`. The fork's shipped settings also show the menu bar and the
+  title-bar command centre again, so `File → Preferences → Settings` and the
+  title-bar search both work.
+
 - **Twenty more themes (27 presets total).** New dark presets: Nordic, Vampire,
   Solarized Dark, Gruvbox, Tokyo Night, Catppuccin, Rose Pine, Everforest,
   Kanagawa, Monokai, GitHub Dark, One Dark, Ayu Dark, Material Ocean, Neon Grid
@@ -118,8 +125,46 @@ rather than a stable API commitment.
 - **More debug adapters:** Go through Delve, Rust/C/C++ through codelldb, and
   custom adapters from `.him/launch.json`, in addition to Python/debugpy.
 
+### Added
+
+- **The VS Code extension is now a usable product on its own (0.6.0).** It no
+  longer needs the HIM+ desktop app: with no `config.json`, or one with no
+  enabled model, it falls back to the `him.provider.*` settings, and the panel
+  shows a setup form that writes them. It streams answers, renders markdown with
+  copy/insert on code blocks and clickable file references, and shows which
+  files the agent read.
+- **Reviewable edit proposals.** The extension agent can propose a change; the
+  panel shows the real diff with line numbers and +/- counts, **Open diff**
+  shows it side by side, and nothing is written until **Apply**. A proposal whose
+  `oldText` no longer matches exactly once is refused rather than applied to the
+  wrong lines, and line endings are preserved.
+- **Editor actions and commit messages.** Explain, fix, refactor, test, document,
+  review and optimise a selection from the context menu, the lightbulb or
+  `Ctrl+Alt+E` / `Ctrl+Alt+F`; `Ctrl+Alt+M` writes a commit message from the
+  staged (or unstaged) diff into the Source Control input box.
+- **Context chips and a walkthrough.** One-click attach for the active file, the
+  selection or workspace problems, plus a five-step getting-started walkthrough.
+- **All 27 themes are contributed.** Twenty of the generated themes existed on
+  disk but were never declared in `package.json`, so they could not be selected.
+- **`npm run install:himcode`.** Prepares an unpacked HIM+ Code build: replaces
+  the remaining VSCodium identity in `product.json` (macOS bundle id, tunnel
+  application and mutex names, Linux desktop/icon names, report-issue and
+  licence links, and two malformed Windows app ids), clears `updateUrl` so
+  "Check for Updates" cannot resolve against VSCodium's channel and offer an
+  unbranded build, adds the `LICENSE.txt` the About dialog links to, and
+  installs the current VSIX into `data/extensions`, removing stale copies. It is
+  idempotent.
+- **Extension tests.** New `node:test` suites for the edit locator/applier and
+  diff, the markdown renderer (including that model output cannot inject script
+  tags or `javascript:` links), the manifest contract, and the HIM+ Code
+  installer against a throwaway target.
+
 ### Changed
 
+- **VS Code extension packaging** uses the repository's own packager: two esbuild
+  bundles (extension host and webview) plus README, changelog, licence, icon,
+  walkthrough and all themes, with categories, keywords and source/homepage/
+  support links in the manifest.
 - Freebuff moved from the ACP presets to the new CLI-agent presets (its CLI has
   no ACP mode); unsupported ACP profiles for it are ignored when importing config.
 - ACP presets fixed: Kilo now launches through `npx -y @kilocode/cli@latest acp`

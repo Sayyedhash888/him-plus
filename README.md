@@ -24,9 +24,9 @@ primary work, fast actions, planning, and inline completions. Chats and
 configuration stay on your machine; there is no HIM+ account or HIM+ cloud.
 
 The desktop app is the primary product. It has **no VS Code extension host or
-marketplace**. The repository also contains an experimental VS Code extension and
-a prebuilt HIM+ Code compatibility distribution; see
-[HIM+ Code and experimental editions](#him-code-and-experimental-editions).
+marketplace**. The repository also contains a VS Code extension and a prebuilt
+HIM+ Code compatibility distribution; see
+[HIM+ Code and the VS Code extension](#him-code-and-experimental-editions).
 
 ## Highlights
 
@@ -410,36 +410,45 @@ For a first session in an untrusted repository: keep **Review** mode (default),
 use a spend-limited API key, and leave "Restrict file access to the workspace"
 enabled.
 
-## HIM+ Code and experimental editions
+## HIM+ Code and the VS Code extension
 
 The **HIM+ desktop app is the primary product**. It is self-contained and does
-not run arbitrary VS Code extensions. The repository also contains experimental
-compatibility efforts; none is required to use HIM+:
+not run arbitrary VS Code extensions. The repository also contains compatibility
+efforts; none is required to use HIM+:
 
-- **HIM+ Code** — an experimental compatibility distribution built on
-  VSCodium/Code OSS. A prebuilt copy exists under
-  `release/HIM+Code-win32-x64/` in this checkout (with a real extension host and
-  Open VSX extensions; the Microsoft Marketplace is not included). No script in
-  this repository builds it, and `npm run package:win` only produces the desktop
-  app. Treat it as experimental, not reproducible from this repository alone, and
-  not a supported replacement for the desktop workbench.
-- **HIM+ VS Code extension** (`vscode-extension/`, version 0.5.0) — the HIM+
-  sidebar chat for a VS Code-compatible host. Its agent is deliberately
-  **read-only**, but it now keeps **multiple independent chat sessions** and can
-  delegate work to **background subagents** (`spawn_subagent` / `list_subagents`),
-  with a **Handoff** action that copies a transcript into a fresh review agent.
-  It can `read_file`, `list_files`, and `active_file`, but it cannot edit files,
-  run terminals, use approvals, or run ACP agents/artifacts. It also contributes
-  HIM+ FIM completions, the HIM+ themes, and commands to open the HIM+ desktop app
-  or configuration file. It reads the same `config.json` and sends model requests
-  from the extension host, not from the webview. Install build:
-  `vscode-extension/him-plus-0.5.0.vsix`.
+- **HIM+ Code** — a compatibility distribution built on VSCodium/Code OSS, with
+  a real extension host and Open VSX extensions (the Microsoft Marketplace is not
+  included). A prebuilt copy exists under `release/HIM+Code-win32-x64/` in this
+  checkout. The Code OSS build itself is not produced by this repository, but
+  `npm run install:himcode` prepares an unpacked build for use: it replaces the
+  remaining VSCodium identity in `product.json`, clears the update channel so
+  "Check for Updates" cannot offer an unbranded VSCodium build, drops in the
+  project licence the About dialog links to, and installs the current HIM+ VSIX
+  into `data/extensions`. It is idempotent; re-run it after `npm run package:vsix`.
+- **HIM+ VS Code extension** (`vscode-extension/`, version 0.6.0) — the HIM+
+  sidebar chat for a VS Code-compatible host. It works with the providers already
+  configured in the HIM+ desktop app, and with any OpenAI-compatible endpoint
+  entered in the panel's setup form when there is no desktop `config.json`.
+  - **Chat** streams answers, shows which files the agent read, keeps multiple
+    independent sessions, and can delegate read-only work to up to three
+    background subagents.
+  - **Edits are proposals.** The agent proposes a diff; nothing is written until
+    you press **Apply**, **Open diff** shows it side by side first, and a
+    proposal that no longer matches the file is refused rather than applied to
+    the wrong lines.
+  - **Editor actions** — explain, fix, refactor, test, document, review and
+    optimise a selection, plus one-click commit-message generation in Source
+    Control, and context chips for the active file, selection or problems.
+  - **Inline completions** from the fast model, plus all 27 HIM+ themes.
+  It cannot run terminals, use approvals, or drive ACP agents. Model requests are
+  sent from the extension host, never from the webview. Install build:
+  `vscode-extension/him-plus-0.6.0.vsix`.
 - **`theia/`** — an earlier Theia experiment. Only a cached npm directory
   remains; it is not built, packaged, or supported.
 
-The VS Code extension and HIM+ Code are compatibility experiments. Features,
-APIs, and packaging may change or be removed. Main development happens in the
-desktop app.
+The VS Code extension and HIM+ Code are compatibility paths rather than the
+desktop workbench. Features, APIs, and packaging may change or be removed. Main
+development happens in the desktop app.
 
 ## Repository layout
 
@@ -449,8 +458,8 @@ desktop app.
 | `shared/` | Shared TypeScript types and ACP protocol types used by both processes. |
 | `src/` | React renderer: Agent Mode, IDE Mode, Monaco integration, settings, stores, themes. |
 | `tests/` | `node:test` suites plus mock ACP/Copilot/FIM/LSP/MCP/extension servers and fixtures. |
-| `scripts/` | Build, packaging, icon, theme, and shortcut scripts. |
-| `vscode-extension/` | Experimental HIM+ VS Code extension source, themes, and VSIX outputs. |
+| `scripts/` | Build, packaging, icon, theme, HIM+ Code install, and shortcut scripts. |
+| `vscode-extension/` | HIM+ VS Code extension source, themes, and VSIX outputs. |
 | `theia/` | Abandoned Theia experiment (cache only; not built). |
 | `public/`, `build/` | Brand assets and icon inputs. |
 | `release/` | Local packaging output (gitignored): `HIM+-win32-x64/`, optional prebuilt `HIM+Code-win32-x64/`. |
@@ -479,18 +488,17 @@ an optional binary or package is absent. On Node 22, set
 `NODE_OPTIONS=--experimental-strip-types` if your Node build does not strip
 TypeScript types by default (the CI workflow does this).
 
-### Experimental VS Code extension
+### VS Code extension and HIM+ Code
 
 ```sh
-cd vscode-extension
-npm ci
-npm run build
-npx --yes @vscode/vsce package --no-dependencies --allow-missing-repository
+npm run package:vsix     # bundles the extension + webview and writes the .vsix
+npm run install:himcode  # brands a HIM+ Code build and installs the .vsix into it
 ```
 
-The extension and HIM+ Code themes are generated from `src/lib/themes.ts` with
+`package:vsix` uses the repository's own packager, not `vsce`. The extension and
+HIM+ Code themes are generated from `src/lib/themes.ts` with
 `node scripts/build-him-vscode-themes.mjs`. See
-[vscode-extension/](vscode-extension/) for the extension source.
+[vscode-extension/](vscode-extension/) for the extension source and its README.
 
 ## Release verification
 
@@ -534,8 +542,8 @@ trusted just because it carries the HIM+ name.
 - **Windows x64 only.** macOS and Linux are not built or tested.
 - **No VS Code extension ecosystem in the desktop app.** The desktop editor is
   Monaco-based; it does not host VS Code extensions or the Microsoft
-  Marketplace. HIM+ Code is the experimental compatibility path, not the primary
-  product.
+  Marketplace. HIM+ Code is the compatibility path, not the primary product, and
+  its Code OSS base is not built from this repository.
 - **Shell commands are not OS-sandboxed.** Approval presets and file-tool
   containment are not a substitute for an OS sandbox. Run untrusted code with
   care.
@@ -582,7 +590,7 @@ notes below.
 | Cherry MX Brown key samples | Mechvibes sample pack, MIT attribution in `src/assets/sounds/SOURCE.txt` |
 | Python integration: `debugpy` | MIT |
 | Python integration: `jupyter_client`, `ipykernel`, `pandas` | BSD-3-Clause and related BSD licenses |
-| HIM+ Code (experimental prebuilt) | Code OSS / VSCodium — MIT and their bundled third-party notices |
+| HIM+ Code (prebuilt) | Code OSS / VSCodium — MIT and their bundled third-party notices |
 | VS Code extension host APIs (`vscode-extension/`) | VS Code extension API terms / MIT for HIM+ source |
 
 HIM+ is not affiliated with or endorsed by GitHub, Microsoft, VSCodium, or the

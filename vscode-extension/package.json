@@ -1,26 +1,23 @@
 {
   "name": "him-plus",
   "displayName": "HIM+",
-  "description": "HIM+ chat in the HIM+ Code secondary sidebar, plus inline completions and a bridge to the HIM+ desktop workbench.",
-  "version": "0.5.1",
+  "description": "AI chat, inline completions, reviewable edit proposals and 27 colour themes for HIM+ Code, powered by your own models.",
+  "version": "0.6.0",
   "publisher": "himplus",
   "license": "MIT",
   "engines": {
     "vscode": "^1.106.0"
   },
   "categories": [
-    "Other"
+    "AI",
+    "Chat",
+    "Themes"
   ],
   "main": "./dist/extension.js",
   "icon": "media/icon.png",
   "activationEvents": [
     "onStartupFinished",
-    "onView:him.chat",
-    "onCommand:him.openChat",
-    "onCommand:him.openDesktop",
-    "onCommand:him.openConfig",
-    "onCommand:him.newChat",
-    "onCommand:him.toggleAutocomplete"
+    "onView:him.chat"
   ],
   "contributes": {
     "viewsContainers": {
@@ -74,49 +71,213 @@
       },
       {
         "label": "HIM+ Sandstone",
-        "uiTheme": "vs",
+        "uiTheme": "vs-dark",
         "path": "./themes/him-sandstone-color-theme.json"
+      },
+      {
+        "label": "HIM+ Nordic",
+        "uiTheme": "vs-dark",
+        "path": "./themes/him-nordic-color-theme.json"
+      },
+      {
+        "label": "HIM+ Vampire",
+        "uiTheme": "vs-dark",
+        "path": "./themes/him-vampire-color-theme.json"
+      },
+      {
+        "label": "HIM+ Solarized Dark",
+        "uiTheme": "vs-dark",
+        "path": "./themes/him-solarized-dark-color-theme.json"
+      },
+      {
+        "label": "HIM+ Solarized Light",
+        "uiTheme": "vs",
+        "path": "./themes/him-solarized-light-color-theme.json"
+      },
+      {
+        "label": "HIM+ Gruvbox",
+        "uiTheme": "vs-dark",
+        "path": "./themes/him-gruvbox-dark-color-theme.json"
+      },
+      {
+        "label": "HIM+ Gruvbox Light",
+        "uiTheme": "vs",
+        "path": "./themes/him-gruvbox-light-color-theme.json"
+      },
+      {
+        "label": "HIM+ Tokyo Night",
+        "uiTheme": "vs-dark",
+        "path": "./themes/him-tokyo-night-color-theme.json"
+      },
+      {
+        "label": "HIM+ Catppuccin",
+        "uiTheme": "vs-dark",
+        "path": "./themes/him-catppuccin-color-theme.json"
+      },
+      {
+        "label": "HIM+ Rose Pine",
+        "uiTheme": "vs-dark",
+        "path": "./themes/him-rose-pine-color-theme.json"
+      },
+      {
+        "label": "HIM+ Everforest",
+        "uiTheme": "vs-dark",
+        "path": "./themes/him-everforest-color-theme.json"
+      },
+      {
+        "label": "HIM+ Kanagawa",
+        "uiTheme": "vs-dark",
+        "path": "./themes/him-kanagawa-color-theme.json"
+      },
+      {
+        "label": "HIM+ Monokai",
+        "uiTheme": "vs-dark",
+        "path": "./themes/him-monokai-color-theme.json"
+      },
+      {
+        "label": "HIM+ GitHub Dark",
+        "uiTheme": "vs-dark",
+        "path": "./themes/him-github-dark-color-theme.json"
+      },
+      {
+        "label": "HIM+ GitHub Light",
+        "uiTheme": "vs",
+        "path": "./themes/him-github-light-color-theme.json"
+      },
+      {
+        "label": "HIM+ One Dark",
+        "uiTheme": "vs-dark",
+        "path": "./themes/him-one-dark-color-theme.json"
+      },
+      {
+        "label": "HIM+ Ayu Dark",
+        "uiTheme": "vs-dark",
+        "path": "./themes/him-ayu-dark-color-theme.json"
+      },
+      {
+        "label": "HIM+ Material Ocean",
+        "uiTheme": "vs-dark",
+        "path": "./themes/him-material-ocean-color-theme.json"
+      },
+      {
+        "label": "HIM+ Neon Grid",
+        "uiTheme": "vs-dark",
+        "path": "./themes/him-neon-grid-color-theme.json"
+      },
+      {
+        "label": "HIM+ Amber CRT",
+        "uiTheme": "vs-dark",
+        "path": "./themes/him-amber-crt-color-theme.json"
+      },
+      {
+        "label": "HIM+ Glacier",
+        "uiTheme": "vs",
+        "path": "./themes/him-glacier-color-theme.json"
       }
     ],
     "commands": [
       {
         "command": "him.openChat",
-        "title": "Open HIM+ Chat",
-        "category": "HIM+"
+        "title": "Open Chat",
+        "category": "HIM+",
+        "icon": "$(comment-discussion)"
       },
       {
         "command": "him.focusChat",
-        "title": "Focus HIM+ Chat",
+        "title": "Focus Chat",
+        "category": "HIM+"
+      },
+      {
+        "command": "him.openSettings",
+        "title": "Open Settings",
+        "category": "HIM+",
+        "icon": "$(gear)"
+      },
+      {
+        "command": "him.newChat",
+        "title": "New Chat",
+        "category": "HIM+",
+        "icon": "$(add)"
+      },
+      {
+        "command": "him.explainSelection",
+        "title": "Explain Selection",
+        "category": "HIM+"
+      },
+      {
+        "command": "him.fixSelection",
+        "title": "Fix Selection",
+        "category": "HIM+"
+      },
+      {
+        "command": "him.refactorSelection",
+        "title": "Refactor Selection",
+        "category": "HIM+"
+      },
+      {
+        "command": "him.generateTests",
+        "title": "Generate Tests for Selection",
+        "category": "HIM+"
+      },
+      {
+        "command": "him.documentSelection",
+        "title": "Document Selection",
+        "category": "HIM+"
+      },
+      {
+        "command": "him.reviewSelection",
+        "title": "Review Selection",
+        "category": "HIM+"
+      },
+      {
+        "command": "him.optimizeSelection",
+        "title": "Optimise Selection",
+        "category": "HIM+"
+      },
+      {
+        "command": "him.attachFile",
+        "title": "Add Active File to Chat",
+        "category": "HIM+"
+      },
+      {
+        "command": "him.attachSelection",
+        "title": "Add Selection to Chat",
+        "category": "HIM+"
+      },
+      {
+        "command": "him.attachProblems",
+        "title": "Add Workspace Problems to Chat",
+        "category": "HIM+"
+      },
+      {
+        "command": "him.generateCommitMessage",
+        "title": "Generate Commit Message",
+        "category": "HIM+",
+        "icon": "$(sparkle)"
+      },
+      {
+        "command": "him.toggleAutocomplete",
+        "title": "Toggle Autocomplete",
+        "category": "HIM+"
+      },
+      {
+        "command": "him.toggleFim",
+        "title": "Toggle Autocomplete in HIM+ config.json",
+        "category": "HIM+"
+      },
+      {
+        "command": "him.reloadConfig",
+        "title": "Reload Configuration",
+        "category": "HIM+"
+      },
+      {
+        "command": "him.openConfig",
+        "title": "Open Configuration File",
         "category": "HIM+"
       },
       {
         "command": "him.openDesktop",
         "title": "Open HIM+ Desktop",
-        "category": "HIM+"
-      },
-      {
-        "command": "him.openConfig",
-        "title": "Open HIM+ Configuration",
-        "category": "HIM+"
-      },
-      {
-        "command": "him.newChat",
-        "title": "New Chat",
-        "category": "HIM+"
-      },
-      {
-        "command": "him.toggleAutocomplete",
-        "title": "Toggle HIM+ Autocomplete",
-        "category": "HIM+"
-      },
-      {
-        "command": "him.toggleFim",
-        "title": "Toggle FIM in HIM+ config.json",
-        "category": "HIM+"
-      },
-      {
-        "command": "him.reloadConfig",
-        "title": "Reload HIM+ Configuration",
         "category": "HIM+"
       }
     ],
@@ -133,30 +294,218 @@
           "default": "",
           "description": "Optional path to HIM+ config.json. Leave empty to use the HIM+ app data directory."
         },
-        "him.autocomplete.enabled": {
-          "type": "boolean",
-          "default": true,
-          "description": "Enable HIM+ inline completions using the configured HIM+ FIM model. Turn off if using Windsurf or Copilot completions."
-        },
         "him.apiKey": {
           "type": "string",
           "default": "",
-          "markdownDescription": "Optional plaintext provider API key, used instead of the one in HIM+ `config.json`. Leave empty: the HIM+ desktop app stores its key encrypted with Windows DPAPI, and HIM+ decrypts it automatically. Set this only if decryption fails or you run on a non-Windows host."
+          "markdownDescription": "Optional plaintext provider API key, used instead of the one in HIM+ `config.json`. Leave empty: the HIM+ desktop app stores its key encrypted with Windows DPAPI, and HIM+ decrypts it automatically."
+        },
+        "him.autocomplete.enabled": {
+          "type": "boolean",
+          "default": true,
+          "description": "Enable HIM+ inline completions. Turn off if you use another vendor's completions."
         },
         "him.chat.openOnStartup": {
           "type": "boolean",
           "default": true,
-          "description": "Open the HIM+ chat panel in the secondary side bar (right) the first time a window starts. Once you close the panel yourself, HIM+ leaves it closed."
+          "description": "Open the HIM+ chat panel in the secondary side bar (right) the first time a window starts."
+        },
+        "him.chat.stream": {
+          "type": "boolean",
+          "default": true,
+          "description": "Stream answers into the panel as they are generated. Turn off for providers that do not support streaming."
+        },
+        "him.chat.systemPrompt": {
+          "type": "string",
+          "default": "",
+          "description": "Extra instructions appended to the HIM+ system prompt, e.g. conventions or preferred libraries."
+        },
+        "him.provider.baseUrl": {
+          "type": "string",
+          "default": "",
+          "markdownDescription": "OpenAI-compatible base URL used when the HIM+ desktop `config.json` has no enabled model, e.g. `https://api.openai.com/v1`."
+        },
+        "him.provider.apiKey": {
+          "type": "string",
+          "default": "",
+          "description": "API key for the standalone provider above."
+        },
+        "him.provider.model": {
+          "type": "string",
+          "default": "",
+          "description": "Model id for the standalone provider, e.g. gpt-4o-mini."
+        },
+        "him.provider.name": {
+          "type": "string",
+          "default": "",
+          "description": "Display name for the standalone provider."
         }
       }
-    }
+    },
+    "keybindings": [
+      {
+        "command": "him.openChat",
+        "key": "ctrl+alt+i",
+        "mac": "cmd+alt+i"
+      },
+      {
+        "command": "him.explainSelection",
+        "key": "ctrl+alt+e",
+        "mac": "cmd+alt+e",
+        "when": "editorHasSelection"
+      },
+      {
+        "command": "him.fixSelection",
+        "key": "ctrl+alt+f",
+        "mac": "cmd+alt+f",
+        "when": "editorHasSelection"
+      },
+      {
+        "command": "him.generateCommitMessage",
+        "key": "ctrl+alt+m",
+        "mac": "cmd+alt+m",
+        "when": "scmProvider == git"
+      }
+    ],
+    "menus": {
+      "editor/context": [
+        {
+          "command": "him.explainSelection",
+          "group": "him@1",
+          "when": "editorHasSelection"
+        },
+        {
+          "command": "him.fixSelection",
+          "group": "him@2",
+          "when": "editorHasSelection"
+        },
+        {
+          "command": "him.refactorSelection",
+          "group": "him@3",
+          "when": "editorHasSelection"
+        },
+        {
+          "command": "him.generateTests",
+          "group": "him@4",
+          "when": "editorHasSelection"
+        },
+        {
+          "command": "him.documentSelection",
+          "group": "him@5",
+          "when": "editorHasSelection"
+        },
+        {
+          "command": "him.reviewSelection",
+          "group": "him@6",
+          "when": "editorHasSelection"
+        },
+        {
+          "command": "him.optimizeSelection",
+          "group": "him@7",
+          "when": "editorHasSelection"
+        },
+        {
+          "command": "him.attachSelection",
+          "group": "him@8",
+          "when": "editorHasSelection"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "him.openChat",
+          "group": "navigation",
+          "when": "editorTextFocus"
+        }
+      ],
+      "scm/title": [
+        {
+          "command": "him.generateCommitMessage",
+          "group": "navigation"
+        }
+      ]
+    },
+    "walkthroughs": [
+      {
+        "id": "him.gettingStarted",
+        "title": "Get started with HIM+",
+        "description": "Chat with your own models, get inline completions and review proposed edits as diffs.",
+        "steps": [
+          {
+            "id": "him.chat",
+            "title": "Open the chat panel",
+            "description": "HIM+ lives in the right-hand side bar. [Open HIM+ Chat](command:him.openChat) or press Ctrl+Alt+I.",
+            "media": {
+              "markdown": "media/walkthrough/chat.md"
+            }
+          },
+          {
+            "id": "him.model",
+            "title": "Connect a model",
+            "description": "HIM+ uses the providers already configured in the HIM+ desktop app. No config yet? The panel asks for a base URL, key and model and saves them to your settings.",
+            "media": {
+              "markdown": "media/walkthrough/model.md"
+            }
+          },
+          {
+            "id": "him.edit",
+            "title": "Review proposed edits",
+            "description": "Ask for a change and HIM+ proposes a diff. Nothing is written until you press Apply, and you can open the full diff first.",
+            "media": {
+              "markdown": "media/walkthrough/edits.md"
+            }
+          },
+          {
+            "id": "him.completions",
+            "title": "Turn on inline completions",
+            "description": "[Toggle autocomplete](command:him.toggleAutocomplete) to get suggestions as you type, from the fast model in your HIM+ settings.",
+            "media": {
+              "markdown": "media/walkthrough/completions.md"
+            }
+          },
+          {
+            "id": "him.themes",
+            "title": "Pick a theme",
+            "description": "Run Preferences: Color Theme and choose any of the 27 HIM+ themes.",
+            "media": {
+              "markdown": "media/walkthrough/themes.md"
+            }
+          }
+        ]
+      }
+    ]
   },
   "scripts": {
-    "build": "esbuild src/extension.ts --bundle --platform=node --format=cjs --external:vscode --outfile=dist/extension.js",
+    "build": "node ../scripts/package-him-vscode-extension.mjs --build-only",
+    "typecheck": "tsc -p tsconfig.json",
     "package": "node ../scripts/package-him-vscode-extension.mjs"
   },
   "devDependencies": {
     "@types/vscode": "^1.106.0",
     "esbuild": "^0.24.2"
-  }
+  },
+  "keywords": [
+    "ai",
+    "chat",
+    "agent",
+    "copilot",
+    "inline completions",
+    "themes",
+    "code review",
+    "commit message",
+    "diff"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Sayyedhash888/him-plus.git"
+  },
+  "homepage": "https://github.com/Sayyedhash888/him-plus#readme",
+  "bugs": {
+    "url": "https://github.com/Sayyedhash888/him-plus/issues"
+  },
+  "galleryBanner": {
+    "color": "#0d1117",
+    "theme": "dark"
+  },
+  "extensionKind": [
+    "workspace"
+  ]
 }

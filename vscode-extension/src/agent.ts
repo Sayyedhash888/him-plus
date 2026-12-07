@@ -1,13 +1,22 @@
-import * as vscode from 'vscode';
-import path from 'node:path';
 import {
   chatCompletionsUrl,
   requestHeaders,
   resolveHimModel,
   resolveHimRuntime,
   type HimModelRef,
+  type HimStandaloneSettings,
   type ResolvedHimModel,
 } from './himConfig';
+import {
+  activeSelection,
+  diagnosticsText,
+  listWorkspaceFiles,
+  readActiveFile,
+  readWorkspaceFile,
+  searchWorkspaceText,
+  workspaceRoot,
+} from './workspace';
+import type { EditProposal } from './shared/edits';
 
 export interface HimChatMessage {
   role: 'user' | 'assistant';
@@ -41,29 +50,43 @@ interface ApiResponse {
 }
 
 export type AgentEvent =
-  | { type: 'tool'; name: string; detail: string }
+  | { type: 'tool'; name: string; detail: string; status: 'running' | 'done' | 'error' }
+  | { type: 'delta'; text: string }
   | { type: 'assistant'; content: string };
 
 /**
- * Hooks supplied by the extension host so the model can delegate work to
- * background helper agents (Herdr-style). Methods return the text shown to the
- * model; spawning must not block.
+ * Hooks supplied by the extension host so the model can delegate work and propose
+ * edits. Methods return the text shown to the model; spawning must not block.
  */
 export interface AgentToolContext {
   spawnSubagent?(task: string, label?: string): string;
   listSubagents?(): string;
+  /** Validates a proposed edit and queues it for the user; never writes by itself. */
+  proposeEdit?(proposal: EditProposal): Promise<string>;
 }
 
-const FILE_TOOLS = [
+interface ToolDefinition {
+  type: 'function';
+  function: {
+    name: string;
+    description: string;
+    parameters: Record<string, unknown>;
+  };
+}
+
+const FILE_TOOLS: ToolDefinition[] = [
   {
     type: 'function',
     function: {
       name: 'read_file',
-      description: 'Read a UTF-8 text file inside the current workspace.',
+      description:
+        'Read a UTF-8 text file inside the current workspace. Pass startLine/endLine to read part of a large file.',
       parameters: {
         type: 'object',
         properties: {
           path: { type: 'string', description: 'Workspace-relative file path.' },
+          startLine: { type: 'integer', description: 'Optional 1-based first line.' },
+          endLine: { type: 'integer', description: 'Optional 1-based last line (inclusive).' },
         },
         required: ['path'],
       },
@@ -88,14 +111,69 @@ const FILE_TOOLS = [
   {
     type: 'function',
     function: {
+      name: 'search_text',
+      description:
+        'Search the workspace for a literal string. Returns "path:line: text" matches. Use it before reading whole files.',
+      parameters: {
+        type: 'object',
+        properties: {
+          query: { type: 'string', description: 'Literal text to find (case-insensitive).' },
+          include: {
+            type: 'string',
+            description: 'Optional glob to restrict the search, e.g. "src/**/*.ts".',
+          },
+          maxResults: { type: 'integer', description: 'Optional cap (default 40, max 60).' },
+        },
+        required: ['query'],
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'active_file',
-      description: 'Read the file currently open in the active editor.',
+      description: 'Read the file currently open in the active editor, including any selection.',
       parameters: { type: 'object', properties: {} },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'get_diagnostics',
+      description:
+        'List problems (errors and warnings) reported by language servers, optionally for one file.',
+      parameters: {
+        type: 'object',
+        properties: {
+          path: { type: 'string', description: 'Optional workspace-relative file to limit to.' },
+        },
+      },
     },
   },
 ];
 
-const SUBAGENT_TOOLS = [
+const EDIT_TOOLS: ToolDefinition[] = [
+  {
+    type: 'function',
+    function: {
+      name: 'propose_edit',
+      description:
+        'Propose a change to a workspace file. The user reviews a diff and applies or discards it; nothing is written until they do. oldText must match exactly one place in the file — copy it verbatim, including indentation. Use an empty oldText only to create a new file.',
+      parameters: {
+        type: 'object',
+        properties: {
+          path: { type: 'string', description: 'Workspace-relative file path.' },
+          oldText: { type: 'string', description: 'Exact existing text to replace.' },
+          newText: { type: 'string', description: 'Replacement text.' },
+          explanation: { type: 'string', description: 'One sentence shown above the diff.' },
+        },
+        required: ['path', 'newText'],
+      },
+    },
+  },
+];
+
+const SUBAGENT_TOOLS: ToolDefinition[] = [
   {
     type: 'function',
     function: {
@@ -125,65 +203,11 @@ const SUBAGENT_TOOLS = [
   },
 ];
 
-function toolDefinitions(includeSubagents: boolean): unknown[] {
-  return includeSubagents ? [...FILE_TOOLS, ...SUBAGENT_TOOLS] : FILE_TOOLS;
-}
-
-function workspaceRoot(): string | null {
-  return vscode.workspace.workspaceFolders?.[0]?.uri.fsPath || null;
-}
-
-function insideWorkspace(root: string, requested: string): string {
-  const absolute = path.isAbsolute(requested)
-    ? path.normalize(requested)
-    : path.resolve(root, requested);
-  const relative = path.relative(root, absolute);
-  if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
-    throw new Error(`Path is outside the workspace: ${requested}`);
-  }
-  return absolute;
-}
-
-async function readWorkspaceFile(relativePath: string): Promise<string> {
-  const root = workspaceRoot();
-  if (!root) throw new Error('No workspace folder is open.');
-  const absolute = insideWorkspace(root, relativePath);
-  const bytes = await vscode.workspace.fs.readFile(vscode.Uri.file(absolute));
-  const text = new TextDecoder().decode(bytes);
-  if (text.includes('\u0000')) throw new Error('That file appears to be binary.');
-  return text.length > 60_000
-    ? `${text.slice(0, 60_000)}\n\n[truncated at 60,000 characters]`
-    : text;
-}
-
-async function listWorkspaceFiles(query = ''): Promise<string> {
-  const root = workspaceRoot();
-  if (!root) throw new Error('No workspace folder is open.');
-  const files = await vscode.workspace.findFiles(
-    '**/*',
-    '**/{node_modules,.git,dist,dist-electron,release,out,coverage}/**',
-    400,
-  );
-  const filter = query.trim().toLowerCase();
-  return files
-    .map((uri) => path.relative(root, uri.fsPath).replaceAll('\\', '/'))
-    .filter((file) => !filter || file.toLowerCase().includes(filter))
-    .sort()
-    .slice(0, 250)
-    .join('\n');
-}
-
-async function readActiveFile(): Promise<string> {
-  const editor = vscode.window.activeTextEditor;
-  if (!editor) return 'No active editor.';
-  const root = workspaceRoot();
-  const relative = root
-    ? path.relative(root, editor.document.uri.fsPath).replaceAll('\\', '/')
-    : editor.document.fileName;
-  const text = editor.document.getText();
-  return `File: ${relative}\n\n${text.slice(0, 60_000)}${
-    text.length > 60_000 ? '\n\n[truncated at 60,000 characters]' : ''
-  }`;
+function toolDefinitions(context?: AgentToolContext): ToolDefinition[] {
+  const tools: ToolDefinition[] = [...FILE_TOOLS];
+  if (context?.proposeEdit) tools.push(...EDIT_TOOLS);
+  if (context?.spawnSubagent) tools.push(...SUBAGENT_TOOLS);
+  return tools;
 }
 
 async function executeTool(
@@ -194,12 +218,37 @@ async function executeTool(
   if (name === 'read_file') {
     const file = typeof args.path === 'string' ? args.path : '';
     if (!file) throw new Error('read_file requires a path.');
-    return readWorkspaceFile(file);
+    return readWorkspaceFile(file, {
+      startLine: typeof args.startLine === 'number' ? args.startLine : undefined,
+      endLine: typeof args.endLine === 'number' ? args.endLine : undefined,
+    });
   }
   if (name === 'list_files') {
     return listWorkspaceFiles(typeof args.query === 'string' ? args.query : '');
   }
+  if (name === 'search_text') {
+    const query = typeof args.query === 'string' ? args.query : '';
+    return searchWorkspaceText(
+      query,
+      typeof args.include === 'string' ? args.include : '',
+      typeof args.maxResults === 'number' ? args.maxResults : 40,
+    );
+  }
   if (name === 'active_file') return readActiveFile();
+  if (name === 'get_diagnostics') {
+    return diagnosticsText(typeof args.path === 'string' ? args.path : '');
+  }
+  if (name === 'propose_edit') {
+    if (!context?.proposeEdit) throw new Error('Edit proposals are not available in this context.');
+    const path = typeof args.path === 'string' ? args.path : '';
+    if (!path) throw new Error('propose_edit requires a path.');
+    return context.proposeEdit({
+      path,
+      oldText: typeof args.oldText === 'string' ? args.oldText : '',
+      newText: typeof args.newText === 'string' ? args.newText : '',
+      explanation: typeof args.explanation === 'string' ? args.explanation : '',
+    });
+  }
   if (name === 'spawn_subagent') {
     if (!context?.spawnSubagent) throw new Error('Subagents are not available in this context.');
     const task = typeof args.task === 'string' ? args.task.trim() : '';
@@ -213,62 +262,51 @@ async function executeTool(
   throw new Error(`Unknown tool: ${name}`);
 }
 
-function systemPrompt(model: ResolvedHimModel, allowSubagents: boolean): string {
+function systemPrompt(
+  model: ResolvedHimModel,
+  context: AgentToolContext | undefined,
+  extra: string,
+): string {
   const root = workspaceRoot() || 'No workspace';
-  const active = vscode.window.activeTextEditor;
-  const activePath = active
-    ? path.relative(root, active.document.uri.fsPath).replaceAll('\\', '/')
-    : 'none';
-  return [
+  const selection = activeSelection();
+  const lines = [
     'You are HIM+ Agent running inside HIM+ Code, the VS Code-compatible HIM+ editor.',
     `Workspace root: ${root}`,
-    `Active editor: ${activePath}`,
+    selection
+      ? `Active selection: ${selection.path} lines ${selection.startLine}-${selection.endLine} (${selection.language})`
+      : 'Active selection: none',
     `Model: ${model.label}`,
-    'You can inspect the workspace with read_file, list_files and active_file tools.',
-    allowSubagents
+    'Tools: read_file (optionally a line range), list_files, search_text, active_file, get_diagnostics.',
+    'Prefer search_text before reading whole files, and read ranges rather than entire large files.',
+    context?.proposeEdit
+      ? 'To change code, call propose_edit with the exact existing text and its replacement. The user sees a diff and applies or discards it, so never claim a change was made — say what you proposed. Make one propose_edit call per logical change.'
+      : 'This turn cannot edit files: describe the exact change instead.',
+    context?.spawnSubagent
       ? 'You can delegate independent read-only work with spawn_subagent; it runs in the background and its result is reported back into this chat. Use list_subagents to check status.'
       : 'Subagents are not available in this turn; do the work directly.',
     'Use tools when facts about the code are needed. Do not invent file contents.',
-    'This extension is read-only; if a code edit is needed, explain the exact change and tell the user to apply it or use the HIM+ desktop app.',
-    'Answer concisely with concrete file paths and code when useful.',
-  ].join('\n');
+    'Answer concisely with concrete file paths (write them as `path:line` so they become links) and code when useful.',
+  ];
+  if (extra.trim()) lines.push(extra.trim());
+  return lines.join('\n');
 }
 
-async function callChat(
-  model: ResolvedHimModel,
-  messages: ApiMessage[],
-  tools: boolean,
-  signal: AbortSignal,
-  includeSubagents = false,
-): Promise<ApiMessage> {
-  const body: Record<string, unknown> = {
-    model: model.model.id,
-    messages,
-    temperature: 0.2,
-    stream: false,
-  };
-  if (tools) {
-    body.tools = toolDefinitions(includeSubagents);
-    body.tool_choice = 'auto';
-  }
-  const response = await fetch(chatCompletionsUrl(model.provider.baseUrl), {
-    method: 'POST',
-    headers: requestHeaders(model.provider),
-    body: JSON.stringify(body),
-    signal,
-  });
-  const text = await response.text();
-  if (!response.ok) {
-    const error = new Error(`HTTP ${response.status}: ${text.trim().slice(0, 500)}`);
-    (error as Error & { status?: number }).status = response.status;
-    throw error;
-  }
-  let json: ApiResponse;
-  try {
-    json = JSON.parse(text) as ApiResponse;
-  } catch {
-    throw new Error('The provider returned non-JSON output.');
-  }
+interface ChatRequest {
+  model: ResolvedHimModel;
+  messages: ApiMessage[];
+  tools: unknown[] | null;
+  signal: AbortSignal;
+  stream: boolean;
+  onDelta?: (text: string) => void;
+}
+
+function parseError(text: string, status: number): Error {
+  const error = new Error(`HTTP ${status}: ${text.trim().slice(0, 500)}`);
+  (error as Error & { status?: number }).status = status;
+  return error;
+}
+
+function messageFromJson(json: ApiResponse): ApiMessage {
   if (json.error) {
     throw new Error(
       typeof json.error === 'string' ? json.error : json.error.message || 'Provider error',
@@ -276,65 +314,212 @@ async function callChat(
   }
   const message = json.choices?.[0]?.message;
   if (!message) throw new Error('The provider returned no message.');
+  return { role: 'assistant', content: message.content || '', tool_calls: message.tool_calls };
+}
+
+async function callChat(request: ChatRequest): Promise<ApiMessage> {
+  const body: Record<string, unknown> = {
+    model: request.model.model.id,
+    messages: request.messages,
+    temperature: 0.2,
+    stream: request.stream,
+  };
+  if (request.tools?.length) {
+    body.tools = request.tools;
+    body.tool_choice = 'auto';
+  }
+
+  const response = await fetch(chatCompletionsUrl(request.model.provider.baseUrl), {
+    method: 'POST',
+    headers: requestHeaders(request.model.provider),
+    body: JSON.stringify(body),
+    signal: request.signal,
+  });
+
+  if (!response.ok) throw parseError(await response.text(), response.status);
+
+  if (!request.stream || !response.body) {
+    const text = await response.text();
+    let json: ApiResponse;
+    try {
+      json = JSON.parse(text) as ApiResponse;
+    } catch {
+      throw new Error('The provider returned non-JSON output.');
+    }
+    return messageFromJson(json);
+  }
+
+  return readStream(response.body, request.onDelta);
+}
+
+/** Consumes an OpenAI-compatible SSE body into one assistant message. */
+async function readStream(
+  body: ReadableStream<Uint8Array>,
+  onDelta?: (text: string) => void,
+): Promise<ApiMessage> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = '';
+  let content = '';
+  const calls = new Map<number, { id: string; name: string; arguments: string }>();
+  let sawEvent = false;
+
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() ?? '';
+      for (const raw of lines) {
+        const line = raw.trim();
+        if (!line.startsWith('data:')) continue;
+        const payload = line.slice('data:'.length).trim();
+        if (!payload || payload === '[DONE]') continue;
+        sawEvent = true;
+        let chunk: {
+          choices?: Array<{
+            delta?: {
+              content?: string | null;
+              tool_calls?: Array<{
+                index?: number;
+                id?: string;
+                function?: { name?: string; arguments?: string };
+              }>;
+            };
+          }>;
+          error?: { message?: string } | string;
+        };
+        try {
+          chunk = JSON.parse(payload);
+        } catch {
+          continue;
+        }
+        if (chunk.error) {
+          throw new Error(
+            typeof chunk.error === 'string'
+              ? chunk.error
+              : chunk.error.message || 'Provider error',
+          );
+        }
+        const delta = chunk.choices?.[0]?.delta;
+        if (!delta) continue;
+        if (delta.content) {
+          content += delta.content;
+          onDelta?.(delta.content);
+        }
+        for (const call of delta.tool_calls || []) {
+          const index = call.index ?? 0;
+          const existing = calls.get(index) || { id: '', name: '', arguments: '' };
+          if (call.id) existing.id = call.id;
+          if (call.function?.name) existing.name += call.function.name;
+          if (call.function?.arguments) existing.arguments += call.function.arguments;
+          calls.set(index, existing);
+        }
+      }
+    }
+  } finally {
+    reader.releaseLock();
+  }
+
+  if (!sawEvent) throw new Error('The provider did not stream any events.');
+
+  const toolCalls: ApiToolCall[] = [...calls.entries()]
+    .sort((a, b) => a[0] - b[0])
+    .map(([index, call]) => ({
+      id: call.id || `call-${index}`,
+      type: 'function' as const,
+      function: { name: call.name, arguments: call.arguments || '{}' },
+    }))
+    .filter((call) => call.function.name);
+
   return {
     role: 'assistant',
-    content: message.content || '',
-    tool_calls: message.tool_calls,
+    content,
+    tool_calls: toolCalls.length ? toolCalls : undefined,
   };
 }
 
-export async function runHimAgent(input: {
+export interface AgentRunInput {
   prompt: string;
   history: HimChatMessage[];
   modelRef?: HimModelRef | null;
   signal: AbortSignal;
   onEvent(event: AgentEvent): void;
   context?: AgentToolContext;
-}): Promise<string> {
-  const settings = vscode.workspace.getConfiguration('him');
+  /** Stream the answer token by token; falls back to one response on failure. */
+  stream?: boolean;
+  /** Extra system instructions from `him.chat.systemPrompt`. */
+  systemPrompt?: string;
+  configPath?: string;
+  apiKey?: string;
+  standalone?: HimStandaloneSettings;
+  maxRounds?: number;
+}
+
+export async function runHimAgent(input: AgentRunInput): Promise<string> {
   const runtime = await resolveHimRuntime(
-    settings.get<string>('configPath', ''),
-    settings.get<string>('apiKey', ''),
+    input.configPath || '',
+    input.apiKey || '',
+    input.standalone,
   );
   if (!runtime) {
     throw new Error(
-      'HIM+ configuration was not found. Launch the HIM+ desktop app once or set him.configPath.',
+      'HIM+ has no provider configured. Open the HIM+ chat panel to connect one, or set him.provider.* settings.',
     );
   }
   if (runtime.keyError) throw new Error(runtime.keyError);
 
   const model = resolveHimModel(runtime.config, input.modelRef ?? null, 'primary');
   if (!model) {
-    throw new Error(
-      'No enabled HIM+ model. Enable a provider/model in the HIM+ desktop settings.',
-    );
+    throw new Error('No enabled HIM+ model. Enable a provider/model in the HIM+ settings.');
   }
 
+  const tools = toolDefinitions(input.context);
   const messages: ApiMessage[] = [
-    { role: 'system', content: systemPrompt(model, Boolean(input.context?.spawnSubagent)) },
+    { role: 'system', content: systemPrompt(model, input.context, input.systemPrompt || '') },
     ...input.history.slice(-24).map((message) => ({
       role: message.role,
       content: message.content,
     })),
     { role: 'user', content: input.prompt },
   ];
-  const includeSubagents = Boolean(input.context?.spawnSubagent);
 
-  let useTools = true;
-  for (let round = 0; round < 16; round += 1) {
+  const maxRounds = Math.min(Math.max(input.maxRounds ?? 16, 2), 40);
+  let useTools = tools.length > 0;
+  let stream = input.stream !== false;
+
+  for (let round = 0; round < maxRounds; round += 1) {
     let reply: ApiMessage;
     try {
-      reply = await callChat(model, messages, useTools, input.signal, includeSubagents);
+      reply = await callChat({
+        model,
+        messages,
+        tools: useTools ? tools : null,
+        signal: input.signal,
+        stream,
+        onDelta: (text) => input.onEvent({ type: 'delta', text }),
+      });
     } catch (error) {
       const status = (error as Error & { status?: number }).status;
-      if (useTools && status === 400) {
+      if (stream && !input.signal.aborted) {
+        // A provider that rejects streaming must not cost the user the answer.
+        stream = false;
+        reply = await callChat({
+          model,
+          messages,
+          tools: useTools ? tools : null,
+          signal: input.signal,
+          stream: false,
+        });
+      } else if (useTools && status === 400) {
         useTools = false;
         messages.push({
           role: 'user',
           content:
             'The provider rejected tool definitions. Answer from the information in this conversation without tools.',
         });
-        reply = await callChat(model, messages, false, input.signal, false);
+        reply = await callChat({ model, messages, tools: null, signal: input.signal, stream: false });
       } else {
         throw error;
       }
@@ -362,14 +547,19 @@ export async function runHimAgent(input: {
           ? args.path
           : typeof args.query === 'string'
             ? args.query
-            : name;
-      input.onEvent({ type: 'tool', name, detail });
+            : typeof args.task === 'string'
+              ? String(args.task).slice(0, 60)
+              : name;
+      input.onEvent({ type: 'tool', name, detail, status: 'running' });
       let result: string;
+      let status: 'done' | 'error' = 'done';
       try {
         result = await executeTool(name, args, input.context);
       } catch (error) {
+        status = 'error';
         result = `Error: ${error instanceof Error ? error.message : String(error)}`;
       }
+      input.onEvent({ type: 'tool', name, detail, status });
       messages.push({
         role: 'tool',
         tool_call_id: call.id,

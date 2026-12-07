@@ -65,6 +65,48 @@ export interface ResolvedHimModel {
   label: string;
 }
 
+/**
+ * A provider configured in extension settings instead of the desktop app's
+ * `config.json`, so HIM+ works on a machine that has never run the desktop app.
+ */
+export interface HimStandaloneSettings {
+  baseUrl: string;
+  apiKey: string;
+  model: string;
+  name?: string;
+}
+
+export const STANDALONE_PROVIDER_ID = 'him-standalone';
+
+/** Builds a one-provider config from settings; null when they are incomplete. */
+export function standaloneConfig(settings: HimStandaloneSettings): HimConfig | null {
+  const baseUrl = (settings.baseUrl || '').trim();
+  const model = (settings.model || '').trim();
+  if (!baseUrl || !model) return null;
+  const provider: HimProvider = {
+    id: STANDALONE_PROVIDER_ID,
+    name: (settings.name || '').trim() || 'HIM+ provider',
+    baseUrl,
+    apiKey: (settings.apiKey || '').trim(),
+    headers: {},
+    models: [{ id: model, enabled: true }],
+  };
+  const ref: HimModelRef = { providerId: provider.id, modelId: model };
+  return {
+    providers: [provider],
+    defaults: { primary: ref, fast: ref, planning: ref },
+    // Chat-completion fallback: a standalone provider is not guaranteed to
+    // expose a native /completions endpoint.
+    fim: { enabled: true, mode: 'chat', model: ref },
+  };
+}
+
+export function hasEnabledModel(config: HimConfig | null): boolean {
+  return Boolean(
+    config?.providers?.some((provider) => provider.models?.some((model) => model.enabled)),
+  );
+}
+
 export function defaultHimConfigPath(override = ''): string {
   if (override.trim()) return path.resolve(override.trim());
   if (process.env.HIM_CONFIG_DIR) return path.join(process.env.HIM_CONFIG_DIR, 'config.json');
@@ -290,6 +332,8 @@ export async function resolveApiKey(
 export interface HimRuntime {
   config: HimConfig;
   keyError: string;
+  /** True when the config came from `him.provider.*` settings, not config.json. */
+  standalone: boolean;
 }
 
 const runtimeCache = new Map<string, { stamp: string; runtime: HimRuntime }>();
@@ -298,24 +342,37 @@ const runtimeCache = new Map<string, { stamp: string; runtime: HimRuntime }>();
  * Reads the config and resolves `enc:`-encrypted provider keys. Repeated calls in
  * one window reuse the cached result unless `config.json` changes on disk, so the
  * DPAPI round-trip happens at most once per key.
+ *
+ * `standalone` is the fallback for a host with no desktop config (or one whose
+ * models are all disabled): it is used only when `config.json` cannot supply an
+ * enabled model, so the desktop app always wins when it is usable.
  */
 export async function resolveHimRuntime(
   configPathOverride: string,
   apiKeyOverride = '',
+  standalone?: HimStandaloneSettings,
 ): Promise<HimRuntime | null> {
   const configFile = defaultHimConfigPath(configPathOverride);
-  let stamp: string;
+  let stamp = 'missing';
   try {
     stamp = String(fs.statSync(configFile).mtimeMs);
   } catch {
-    return null;
+    // Fall through to the standalone path below.
   }
-  const cacheKey = `${configFile}|${apiKeyOverride}`;
+  const cacheKey = `${configFile}|${apiKeyOverride}|${standalone?.baseUrl ?? ''}|${
+    standalone?.model ?? ''
+  }|${standalone?.apiKey ?? ''}`;
   const cached = runtimeCache.get(cacheKey);
   if (cached && cached.stamp === stamp) return cached.runtime;
 
   const config = readHimConfig(configPathOverride);
-  if (!config) return null;
+  if (!config || !hasEnabledModel(config)) {
+    const fallback = standalone ? standaloneConfig(standalone) : null;
+    if (!fallback) return null;
+    const runtime: HimRuntime = { config: fallback, keyError: '', standalone: true };
+    runtimeCache.set(cacheKey, { stamp, runtime });
+    return runtime;
+  }
 
   const configDir = path.dirname(configFile);
   let keyError = '';
@@ -336,7 +393,11 @@ export async function resolveHimRuntime(
     providers.push({ ...provider, apiKey: resolved });
   }
 
-  const runtime: HimRuntime = { config: { ...config, providers }, keyError };
+  const runtime: HimRuntime = {
+    config: { ...config, providers },
+    keyError,
+    standalone: false,
+  };
   runtimeCache.set(cacheKey, { stamp, runtime });
   return runtime;
 }
