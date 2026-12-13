@@ -31,6 +31,7 @@ interface EditorStore {
   problems: Problem[];
   monacoProblems: Problem[];
   lspDiagnostics: Record<string, Problem[]>;
+  compilerProblems: Record<string, Problem[]>;
   cursor: { line: number; column: number };
   sidebarView: 'explorer' | 'search' | 'git' | 'debug';
   sidebarOpen: boolean;
@@ -59,6 +60,8 @@ interface EditorStore {
   setReveal(path: string, line: number, column?: number): void;
   setMonacoProblems(problems: Problem[]): void;
   setLspDiagnostics(path: string, problems: Problem[]): void;
+  setCompilerProblems(path: string, problems: Problem[]): void;
+  clearCompilerProblems(): void;
   setCursor(line: number, column: number): void;
   setSidebarView(view: 'explorer' | 'search' | 'git' | 'debug'): void;
   setSidebarOpen(open: boolean): void;
@@ -84,9 +87,15 @@ function problemPathKey(filePath: string): string {
 function combineProblems(
   monacoProblems: Problem[],
   lspDiagnostics: Record<string, Problem[]>,
+  compilerProblems: Record<string, Problem[]>,
 ): Problem[] {
   const merged: Problem[] = [...monacoProblems];
   for (const list of Object.values(lspDiagnostics)) merged.push(...list);
+  for (const [key, list] of Object.entries(compilerProblems)) {
+    // Prefer live LSP diagnostics if the language server already reported for this file.
+    if (lspDiagnostics[key]?.length) continue;
+    merged.push(...list);
+  }
   return merged.sort(
     (a, b) =>
       a.path.localeCompare(b.path) || a.line - b.line || a.column - b.column,
@@ -102,6 +111,7 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
   problems: [],
   monacoProblems: [],
   lspDiagnostics: {},
+  compilerProblems: {},
   cursor: { line: 1, column: 1 },
   sidebarView: 'explorer',
   sidebarOpen: true,
@@ -231,8 +241,19 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
       }
       const result = await him.fs.readFile(path);
       if (result.binary) {
-        toast('error', `"${basename(path)}" looks like a binary file and cannot be opened.`, 'Cannot open file');
-        return false;
+        const tab: EditorTab = {
+          path: result.path,
+          name: basename(result.path),
+          language: 'binary',
+          content: '',
+          savedContent: '',
+          dirty: false,
+          kind: 'binary',
+          binarySize: result.size,
+        };
+        set((state) => ({ tabs: [...state.tabs, tab] }));
+        applyOpenedTab(tab.path);
+        return true;
       }
       const tab: EditorTab = {
         path: result.path,
@@ -277,11 +298,15 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
         splitPath = null;
         activeGroup = 'primary';
       }
+      const nextCompiler = { ...state.compilerProblems };
+      delete nextCompiler[problemPathKey(path)];
       return {
         tabs,
         activePath,
         splitPath,
         activeGroup,
+        compilerProblems: nextCompiler,
+        problems: combineProblems(state.monacoProblems, state.lspDiagnostics, nextCompiler),
         reveal: state.reveal && samePath(state.reveal.path, path) ? null : state.reveal,
       };
     });
@@ -291,7 +316,15 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
       if (tab.kind === 'notebook') void him.nb.dispose(tab.path).catch(() => undefined);
       if (tab.kind === 'audio' && tab.audioUrl) URL.revokeObjectURL(tab.audioUrl);
     }
-    set({ tabs: [], activePath: null, splitPath: null, activeGroup: 'primary', reveal: null });
+    set((state) => ({
+      tabs: [],
+      activePath: null,
+      splitPath: null,
+      activeGroup: 'primary',
+      reveal: null,
+      compilerProblems: {},
+      problems: combineProblems(state.monacoProblems, state.lspDiagnostics, {}),
+    }));
   },
   closeTabsUnder: (path) => {
     set((state) => {
@@ -481,7 +514,7 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
   setMonacoProblems: (problems) =>
     set((state) => ({
       monacoProblems: problems,
-      problems: combineProblems(problems, state.lspDiagnostics),
+      problems: combineProblems(problems, state.lspDiagnostics, state.compilerProblems),
     })),
   setLspDiagnostics: (path, problems) =>
     set((state) => {
@@ -489,8 +522,27 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
       const next = { ...state.lspDiagnostics };
       if (problems.length > 0) next[key] = problems;
       else delete next[key];
-      return { lspDiagnostics: next, problems: combineProblems(state.monacoProblems, next) };
+      return {
+        lspDiagnostics: next,
+        problems: combineProblems(state.monacoProblems, next, state.compilerProblems),
+      };
     }),
+  setCompilerProblems: (path, problems) =>
+    set((state) => {
+      const key = problemPathKey(path);
+      const next = { ...state.compilerProblems };
+      if (problems.length > 0) next[key] = problems;
+      else delete next[key];
+      return {
+        compilerProblems: next,
+        problems: combineProblems(state.monacoProblems, state.lspDiagnostics, next),
+      };
+    }),
+  clearCompilerProblems: () =>
+    set((state) => ({
+      compilerProblems: {},
+      problems: combineProblems(state.monacoProblems, state.lspDiagnostics, {}),
+    })),
   setCursor: (line, column) => {
     const current = get().cursor;
     if (current.line !== line || current.column !== column) set({ cursor: { line, column } });

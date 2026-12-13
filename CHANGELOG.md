@@ -9,6 +9,25 @@ rather than a stable API commitment.
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-13
+
+### Added
+
+- **Live & on-run C/C++ & Python compiler diagnostics:** Added
+  `src/lib/compilerDiagnostics.ts` and `cpp:checkSyntax` (`g++`/`clang++`
+  `-fsyntax-only` fallback when no `clangd` LSP is connected) plus terminal and
+  Output runner diagnostic parsing (`g++`, `clang++`, `MSVC`, `Python`),
+  populating the **Problems** tab and Monaco error/warning squiggles
+  automatically. Also expanded `clangd` auto-discovery for Scoop & MSYS2.
+- **Clean C++ build directory & binary artifact viewer:** Compiled C/C++
+  executables are now emitted to `%TEMP%\him-cpp-bin` instead of cluttering
+  source folders, and clicking `.exe`, `.obj`, `.dll`, or other binary files
+  opens a clean **BinaryViewer** card (with Run, Reveal, and Delete actions)
+  instead of a `"Cannot open file"` error toast.
+- **Windows Explorer `"Open with HIM+"` context menu:** Registered per-user
+  Explorer context menu actions for folders, folder backgrounds, and files with
+  positional CLI folder/file open support.
+
 ## [0.3.0] - 2026-12-13
 
 ### Added

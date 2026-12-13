@@ -146,10 +146,22 @@ export function clangdInstallCandidates(
   const roots = [env.ProgramFiles, env['ProgramFiles(x86)'], env.LOCALAPPDATA].filter(
     (root): root is string => typeof root === 'string' && root.trim() !== '',
   );
-  return roots.map((root) => {
+  const list = roots.map((root) => {
     const base = root === env.LOCALAPPDATA ? path.join(root, 'Programs') : root;
     return path.join(base, 'LLVM', 'bin', 'clangd.exe');
   });
+  if (env.USERPROFILE) {
+    list.push(
+      path.join(env.USERPROFILE, 'scoop', 'apps', 'llvm', 'current', 'bin', 'clangd.exe'),
+      path.join(env.USERPROFILE, 'scoop', 'apps', 'msys2', 'current', 'ucrt64', 'bin', 'clangd.exe'),
+      path.join(env.USERPROFILE, 'scoop', 'apps', 'msys2', 'current', 'mingw64', 'bin', 'clangd.exe'),
+    );
+  }
+  list.push(
+    'C:\\msys64\\ucrt64\\bin\\clangd.exe',
+    'C:\\msys64\\mingw64\\bin\\clangd.exe',
+  );
+  return list;
 }
 
 export function msvcQueryDriverArgs(probe: ToolchainProbe = {}): string[] {

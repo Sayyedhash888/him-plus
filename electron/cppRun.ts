@@ -1,8 +1,9 @@
 import { app, ipcMain } from 'electron';
+import { spawn } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import type { CppRunResult } from '../shared/types';
+import type { CppRunResult, CppSyntaxCheckResult } from '../shared/types';
 import { cppBuildScript, cppRunCommand, detectCppToolchain } from './cppToolchain';
 import { detectGameLibsFromSource, linkerFlagsForGameLibs, readGameDevConfig } from './gameDev';
 
@@ -41,7 +42,10 @@ export function prepareCppRun(filePath: string): CppRunResult {
   }
 
   const extension = path.extname(filePath);
-  const output = path.join(path.dirname(filePath), `${path.basename(filePath, extension)}.exe`);
+  const digest = crypto.createHash('sha1').update(filePath).digest('hex').slice(0, 12);
+  const binDir = path.join(app.getPath('temp'), 'him-cpp-bin');
+  fs.mkdirSync(binDir, { recursive: true });
+  const output = path.join(binDir, `${path.basename(filePath, extension)}-${digest}.exe`);
   const sourceText = fs.readFileSync(filePath, 'utf8');
   const detectedLibs = detectGameLibsFromSource(sourceText);
   const gameCfg = readGameDevConfig(path.dirname(filePath));
@@ -59,13 +63,103 @@ export function prepareCppRun(filePath: string): CppRunResult {
     libDirs: gameCfg?.libDirs,
     linkerArgs,
   });
-  const digest = crypto.createHash('sha1').update(filePath).digest('hex').slice(0, 12);
   const scriptPath = path.join(app.getPath('temp'), `him-cpp-run-${digest}.cmd`);
   fs.writeFileSync(scriptPath, script, 'utf8');
 
   return { ok: true, command: cppRunCommand(scriptPath), label: TOOLCHAIN_LABELS[toolchain.kind] };
 }
 
+export function checkCppSyntax(
+  filePath: string,
+  content: string,
+  language: string,
+): Promise<CppSyntaxCheckResult> {
+  if (typeof filePath !== 'string' || typeof content !== 'string') {
+    return Promise.resolve({ output: '', source: 'compiler' });
+  }
+  const toolchain = detectCppToolchain();
+  if (!toolchain || toolchain.kind === 'msvc') {
+    return Promise.resolve({ output: '', source: 'compiler' });
+  }
+  const isC = language === 'c' || filePath.toLowerCase().endsWith('.c');
+  const compiler =
+    toolchain.kind === 'gnu'
+      ? isC
+        ? 'gcc'
+        : 'g++'
+      : isC
+        ? 'clang'
+        : 'clang++';
+  const std = isC ? 'c17' : 'c++20';
+  const dir = path.dirname(filePath);
+  const gameCfg = readGameDevConfig(dir);
+  const incFlags = (gameCfg?.includeDirs || []).flatMap((inc) => ['-I', inc]);
+  const args = [
+    '-fsyntax-only',
+    `-std=${std}`,
+    '-Wall',
+    '-Wextra',
+    '-I',
+    dir,
+    ...incFlags,
+    '-x',
+    isC ? 'c' : 'c++',
+    '-',
+  ];
+
+  return new Promise((resolve) => {
+    let stderr = '';
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      resolve({ output: stderr, source: compiler });
+    };
+    let child;
+    try {
+      child = spawn(compiler, args, {
+        cwd: dir,
+        windowsHide: true,
+        stdio: ['pipe', 'ignore', 'pipe'],
+      });
+    } catch {
+      finish();
+      return;
+    }
+    const timer = setTimeout(() => {
+      try {
+        child.kill();
+      } catch {
+        // ignore
+      }
+      finish();
+    }, 4000);
+    child.stderr?.setEncoding('utf8');
+    child.stderr?.on('data', (chunk: string) => {
+      if (stderr.length < 32_000) stderr += chunk;
+    });
+    child.on('error', () => {
+      clearTimeout(timer);
+      finish();
+    });
+    child.on('close', () => {
+      clearTimeout(timer);
+      finish();
+    });
+    try {
+      child.stdin?.end(content, 'utf8');
+    } catch {
+      clearTimeout(timer);
+      finish();
+    }
+  });
+}
+
 export function registerCppIpc(): void {
   ipcMain.handle('cpp:prepareRun', (_event, filePath: string) => prepareCppRun(filePath));
+  ipcMain.handle(
+    'cpp:checkSyntax',
+    (_event, filePath: string, content: string, language: string) =>
+      checkCppSyntax(filePath, content, language),
+  );
 }

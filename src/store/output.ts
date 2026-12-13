@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import { cleanErrorMessage, him } from '../lib/bridge';
-import { useEditorStore } from './editor';
+import { parseCompilerDiagnostics } from '../lib/compilerDiagnostics';
+import { activeTabFrom, useEditorStore } from './editor';
 
 export type OutputChannel = 'runner' | 'debug';
 
@@ -112,6 +113,26 @@ export const useOutputStore = create<OutputStore>()((set, get) => ({
       const elapsed = Date.now() - startedAt;
       if (get().runningRunId === runId) {
         set({ runningRunId: null });
+      }
+      const combined = `${result.stdout}\n${result.stderr}`;
+      const editorState = useEditorStore.getState();
+      const activeTab = activeTabFrom(editorState);
+      const parsed = parseCompilerDiagnostics(combined, {
+        fallbackPath: activeTab?.path,
+        workspace: cwd,
+      });
+      if (parsed.length > 0) {
+        const byPath = new Map<string, typeof parsed>();
+        for (const p of parsed) {
+          const list = byPath.get(p.path) || [];
+          list.push(p);
+          byPath.set(p.path, list);
+        }
+        for (const [diagPath, list] of byPath) {
+          editorState.setCompilerProblems(diagPath, list);
+        }
+      } else if (activeTab && result.code === 0) {
+        editorState.setCompilerProblems(activeTab.path, []);
       }
       if (result.killed) {
         get().appendEntry('info', `\n[Stopped] terminated after ${elapsed}ms\n`);

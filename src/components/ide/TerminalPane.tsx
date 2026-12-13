@@ -4,8 +4,9 @@ import { FitAddon } from '@xterm/addon-fit';
 import type { ITheme } from '@xterm/xterm';
 import type { TerminalTabInfo } from '../../types';
 import { him, cleanErrorMessage } from '../../lib/bridge';
+import { parseCompilerDiagnostics } from '../../lib/compilerDiagnostics';
 import { cn } from '../../lib/utils';
-import { useEditorStore, type TerminalCommandRequest } from '../../store/editor';
+import { activeTabFrom, useEditorStore, type TerminalCommandRequest } from '../../store/editor';
 import { toast } from '../../store/toast';
 import { useAppTheme } from '../../lib/useTheme';
 import { xtermTheme } from '../../lib/themes';
@@ -44,6 +45,8 @@ export function TerminalPane({
   const ptyIdRef = useRef<string | null>(null);
   const bootPromiseRef = useRef<Promise<string | null> | null>(null);
   const recentOutputRef = useRef('');
+  const activeRunOutputRef = useRef('');
+  const diagTimerRef = useRef<number | null>(null);
   const runCommandRef = useRef<((command: string) => Promise<boolean>) | null>(null);
   const consumedRef = useRef(onCommandConsumed);
   consumedRef.current = onCommandConsumed;
@@ -106,6 +109,30 @@ export function TerminalPane({
       recentOutputRef.current = `${recentOutputRef.current}${event.chunk}`.slice(
         -MAX_REMEMBERED_OUTPUT,
       );
+      activeRunOutputRef.current = `${activeRunOutputRef.current}${event.chunk}`.slice(
+        -MAX_REMEMBERED_OUTPUT,
+      );
+      if (diagTimerRef.current) window.clearTimeout(diagTimerRef.current);
+      diagTimerRef.current = window.setTimeout(() => {
+        diagTimerRef.current = null;
+        const editorState = useEditorStore.getState();
+        const activeTab = activeTabFrom(editorState);
+        const parsed = parseCompilerDiagnostics(activeRunOutputRef.current, {
+          fallbackPath: activeTab?.path,
+          workspace: terminal.cwd,
+        });
+        if (parsed.length > 0) {
+          const byPath = new Map<string, typeof parsed>();
+          for (const problem of parsed) {
+            const list = byPath.get(problem.path) || [];
+            list.push(problem);
+            byPath.set(problem.path, list);
+          }
+          for (const [diagPath, list] of byPath) {
+            editorState.setCompilerProblems(diagPath, list);
+          }
+        }
+      }, 140);
       term.write(event.chunk);
     });
 
@@ -146,6 +173,9 @@ export function TerminalPane({
 
     runCommandRef.current = async (command: string) => {
       focusTerminal();
+      activeRunOutputRef.current = '';
+      const activeTab = activeTabFrom(useEditorStore.getState());
+      if (activeTab) useEditorStore.getState().setCompilerProblems(activeTab.path, []);
       const id = ptyIdRef.current || (await bootPromiseRef.current);
       if (disposed || !id) return false;
       const result = await him.pty.runCommand(id, command);
@@ -167,6 +197,10 @@ export function TerminalPane({
       bootPromiseRef.current = null;
       const id = ptyIdRef.current;
       ptyIdRef.current = null;
+      if (diagTimerRef.current) {
+        window.clearTimeout(diagTimerRef.current);
+        diagTimerRef.current = null;
+      }
       dataDisposable.dispose();
       resizeDisposable.dispose();
       unsubscribe();

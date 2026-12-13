@@ -1,5 +1,6 @@
 import type { LspDiagnostic } from '@shared/types';
 import { him } from './bridge';
+import { parseCompilerDiagnostics } from './compilerDiagnostics';
 import { useCoreStore } from '../store/core';
 import { useEditorStore } from '../store/editor';
 
@@ -18,8 +19,11 @@ const MONACO_BUILTIN_LANGUAGES = new Set([
 let started = false;
 let appliedRoot = '';
 let syncTimer: ReturnType<typeof setTimeout> | null = null;
+let cppCheckTimer: ReturnType<typeof setTimeout> | null = null;
+let cppLspConnected = false;
 const knownText = new Map<string, string>();
 const versions = new Map<string, number>();
+const checkedCppVersion = new Map<string, string>();
 
 function diagnosticsToProblems(path: string, diagnostics: LspDiagnostic[]) {
   return diagnostics.map((diagnostic) => ({
@@ -34,11 +38,51 @@ function diagnosticsToProblems(path: string, diagnostics: LspDiagnostic[]) {
   }));
 }
 
+function scheduleCppFallbackCheck(): void {
+  if (cppCheckTimer) clearTimeout(cppCheckTimer);
+  cppCheckTimer = setTimeout(() => {
+    cppCheckTimer = null;
+    void runCppFallbackCheck();
+  }, 420);
+}
+
+async function runCppFallbackCheck(): Promise<void> {
+  if (cppLspConnected) return;
+  const state = useEditorStore.getState();
+  const openCppPaths = new Set<string>();
+  for (const tab of state.tabs) {
+    if (tab.kind && tab.kind !== 'text') continue;
+    if (tab.language !== 'c' && tab.language !== 'cpp') continue;
+    openCppPaths.add(tab.path);
+    const sig = `${tab.language}:${tab.content}`;
+    if (checkedCppVersion.get(tab.path) === sig) continue;
+    checkedCppVersion.set(tab.path, sig);
+    try {
+      const result = await him.cpp.checkSyntax(tab.path, tab.content, tab.language);
+      if (cppLspConnected) return;
+      const problems = parseCompilerDiagnostics(result.output, {
+        fallbackPath: tab.path,
+        workspace: appliedRoot || null,
+        source: result.source,
+      });
+      useEditorStore.getState().setCompilerProblems(tab.path, problems);
+    } catch {
+      // ignore transient check errors
+    }
+  }
+  for (const knownPath of [...checkedCppVersion.keys()]) {
+    if (!openCppPaths.has(knownPath)) {
+      checkedCppVersion.delete(knownPath);
+      useEditorStore.getState().setCompilerProblems(knownPath, []);
+    }
+  }
+}
+
 function syncDocuments(forceOpen = false): void {
   const state = useEditorStore.getState();
   const seen = new Set<string>();
   for (const tab of state.tabs) {
-    if (tab.kind === 'image') continue;
+    if (tab.kind && tab.kind !== 'text') continue;
     if (!tab.language || tab.language === 'plaintext') continue;
     seen.add(tab.path);
     const known = knownText.get(tab.path);
@@ -96,13 +140,36 @@ export function startLspBridge(): void {
       .setLspDiagnostics(event.path, diagnosticsToProblems(event.path, event.diagnostics));
   });
 
+  const refreshCppLspFlag = async () => {
+    try {
+      const status = await him.lsp.status();
+      cppLspConnected = status.servers.some(
+        (server) =>
+          server.connected &&
+          (server.languageIds.includes('cpp') || server.languageIds.includes('c')),
+      );
+      if (!cppLspConnected) scheduleCppFallbackCheck();
+    } catch {
+      cppLspConnected = false;
+      scheduleCppFallbackCheck();
+    }
+  };
+
   const applyRoot = (root: string | null) => {
     const next = root || '';
     if (next === appliedRoot) return;
     appliedRoot = next;
     knownText.clear();
     versions.clear();
-    void him.lsp.setRoot(next).catch(() => undefined);
+    checkedCppVersion.clear();
+    useEditorStore.getState().clearCompilerProblems();
+    void him.lsp
+      .setRoot(next)
+      .then(() => refreshCppLspFlag())
+      .catch(() => {
+        cppLspConnected = false;
+        scheduleCppFallbackCheck();
+      });
     scheduleSync();
   };
 
@@ -113,6 +180,8 @@ export function startLspBridge(): void {
   useEditorStore.subscribe((state, previous) => {
     if (state.tabs === previous.tabs) return;
     scheduleSync();
+    scheduleCppFallbackCheck();
   });
   syncDocuments(true);
+  void refreshCppLspFlag();
 }

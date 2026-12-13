@@ -38,6 +38,7 @@ import type {
   PtyDataEvent,
   PtyRunResult,
   CppRunResult,
+  CppSyntaxCheckResult,
   GameProjectInfo,
   NotebookData,
   NotebookExecution,
@@ -394,6 +395,8 @@ const api: HimApi = {
   cpp: {
     prepareRun: (path: string) =>
       ipcRenderer.invoke('cpp:prepareRun', path) as Promise<CppRunResult>,
+    checkSyntax: (path: string, content: string, language: string) =>
+      ipcRenderer.invoke('cpp:checkSyntax', path, content, language) as Promise<CppSyntaxCheckResult>,
   },
   gamedev: {
     detect: (workspaceRoot: string, activeFilePath?: string) =>

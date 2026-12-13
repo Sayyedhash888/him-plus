@@ -645,6 +645,11 @@ export type CppRunResult =
   | { ok: true; command: string; label: string }
   | { ok: false; error: string };
 
+export interface CppSyntaxCheckResult {
+  output: string;
+  source: string;
+}
+
 export interface GameProjectInfo {
   kind: 'cmake' | 'godot' | 'love2d' | 'dotnet' | 'custom';
   label: string;
@@ -997,6 +1002,7 @@ export interface HimApi {
   };
   cpp: {
     prepareRun(path: string): Promise<CppRunResult>;
+    checkSyntax(path: string, content: string, language: string): Promise<CppSyntaxCheckResult>;
   };
   gamedev: {
     detect(workspaceRoot: string, activeFilePath?: string): Promise<GameProjectInfo | null>;

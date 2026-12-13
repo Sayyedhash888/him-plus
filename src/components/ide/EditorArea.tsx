@@ -35,6 +35,7 @@ import { FileTypeIcon } from '../FileIcon';
 import { BrandMark } from '../Brand';
 import { InlineCtrlK, type InlineSession } from './InlineCtrlK';
 import { AudioViewer } from './AudioViewer';
+import { BinaryViewer } from './BinaryViewer';
 import { ImageViewer } from './ImageViewer';
 import { MarkdownPreview } from './MarkdownPreview';
 import { PdfViewer } from './PdfViewer';
@@ -68,6 +69,7 @@ export function EditorArea({ active }: { active: boolean }) {
   const updateContent = useEditorStore((state) => state.updateContent);
   const setCursor = useEditorStore((state) => state.setCursor);
   const setMonacoProblems = useEditorStore((state) => state.setMonacoProblems);
+  const compilerProblems = useEditorStore((state) => state.compilerProblems);
   const save = useEditorStore((state) => state.save);
   const sidebarOpen = useEditorStore((state) => state.sidebarOpen);
   const aiPanelOpen = useEditorStore((state) => state.aiPanelOpen);
@@ -106,6 +108,7 @@ export function EditorArea({ active }: { active: boolean }) {
       const path = pathByUri.get(model.uri.toString());
       if (!path) continue;
       for (const marker of monaco.editor.getModelMarkers({ resource: model.uri })) {
+        if (marker.owner === 'compiler') continue;
         problems.push({
           path,
           line: marker.startLineNumber,
@@ -130,6 +133,41 @@ export function EditorArea({ active }: { active: boolean }) {
     const timer = window.setTimeout(updateProblems, 350);
     return () => window.clearTimeout(timer);
   }, [activeTab?.path, tabs.length, updateProblems]);
+
+  useEffect(() => {
+    for (const model of monaco.editor.getModels()) {
+      const tab = useEditorStore
+        .getState()
+        .tabs.find((item) => modelUri(item.path) === model.uri.toString());
+      if (!tab) continue;
+      const key = tab.path.replaceAll('\\', '/').toLowerCase();
+      const list = compilerProblems[key] || [];
+      monaco.editor.setModelMarkers(
+        model,
+        'compiler',
+        list.map((problem) => {
+          const lineCount = model.getLineCount();
+          const line = Math.max(1, Math.min(lineCount, problem.line));
+          const maxCol = model.getLineMaxColumn(line);
+          const col = Math.max(1, Math.min(maxCol, problem.column));
+          return {
+            startLineNumber: line,
+            startColumn: col,
+            endLineNumber: line,
+            endColumn: Math.max(col + 1, maxCol),
+            message: problem.message,
+            severity:
+              problem.severity === 1
+                ? monaco.MarkerSeverity.Error
+                : problem.severity === 2
+                  ? monaco.MarkerSeverity.Warning
+                  : monaco.MarkerSeverity.Info,
+            source: problem.source || 'compiler',
+          };
+        }),
+      );
+    }
+  }, [compilerProblems, activeTab?.path, tabs.length]);
 
   useEffect(() => {
     if (!active) return;
@@ -166,6 +204,7 @@ export function EditorArea({ active }: { active: boolean }) {
       activeTab.kind === 'image' ||
       activeTab.kind === 'pdf' ||
       activeTab.kind === 'audio' ||
+      activeTab.kind === 'binary' ||
       activeTab.kind === 'notebook' ||
       activeTab.kind === 'diff'
     ) {
@@ -533,11 +572,13 @@ export function EditorArea({ active }: { active: boolean }) {
                 ? 'pdf'
                 : activeTab.kind === 'audio'
                   ? 'audio'
-                  : activeTab.kind === 'notebook'
-                    ? 'notebook'
-                    : activeTab.kind === 'diff'
-                      ? 'diff'
-                      : languageForPath(activeTab.path)}
+                  : activeTab.kind === 'binary'
+                    ? 'binary'
+                    : activeTab.kind === 'notebook'
+                      ? 'notebook'
+                      : activeTab.kind === 'diff'
+                        ? 'diff'
+                        : languageForPath(activeTab.path)}
           </span>
           {activeTab.language === 'markdown' && (!activeTab.kind || activeTab.kind === 'text') && (
             <button
@@ -690,6 +731,12 @@ export function EditorArea({ active }: { active: boolean }) {
                 audioBytes={activeTab.audioBytes}
                 name={activeTab.name}
                 path={activeTab.path}
+              />
+            ) : activeTab.kind === 'binary' ? (
+              <BinaryViewer
+                name={activeTab.name}
+                path={activeTab.path}
+                size={activeTab.binarySize}
               />
             ) : activeTab.kind === 'notebook' && activeTab.notebook ? (
               <NotebookView tab={activeTab} />
@@ -852,6 +899,12 @@ export function EditorArea({ active }: { active: boolean }) {
                   audioBytes={splitTab.audioBytes}
                   name={splitTab.name}
                   path={splitTab.path}
+                />
+              ) : splitTab.kind === 'binary' ? (
+                <BinaryViewer
+                  name={splitTab.name}
+                  path={splitTab.path}
+                  size={splitTab.binarySize}
                 />
               ) : splitTab.kind === 'notebook' && splitTab.notebook ? (
                 <NotebookView tab={splitTab} />

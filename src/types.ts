@@ -130,12 +130,13 @@ export interface EditorTab {
   content: string;
   savedContent: string;
   dirty: boolean;
-  /** 'image', 'pdf', and 'audio' tabs render built-in previews instead of the text editor. */
-  kind?: 'text' | 'image' | 'pdf' | 'audio' | 'notebook' | 'diff';
+  /** 'image', 'pdf', 'audio', and 'binary' tabs render built-in previews instead of the text editor. */
+  kind?: 'text' | 'image' | 'pdf' | 'audio' | 'binary' | 'notebook' | 'diff';
   dataUrl?: string;
   pdfBytes?: Uint8Array;
   audioUrl?: string;
   audioBytes?: number;
+  binarySize?: number;
   notebook?: NotebookData;
   diffOriginal?: string;
   diffModified?: string;
