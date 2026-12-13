@@ -890,7 +890,7 @@ export function SettingsModal() {
                     Settings
                   </div>
                   <div className="text-[8px] uppercase tracking-[0.16em] text-mist-ghost">
-                    Integrated IDE
+                    HIM+ UDE
                   </div>
                 </div>
               </div>
