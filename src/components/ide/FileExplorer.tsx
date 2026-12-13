@@ -17,6 +17,10 @@ import { useCoreStore } from '../../store/core';
 import { useEditorStore } from '../../store/editor';
 import { him, cleanErrorMessage } from '../../lib/bridge';
 import { cn, basename, dirname, relativeTo } from '../../lib/utils';
+import {
+  resolveExplorerCreateDir,
+  type SelectedExplorerEntry,
+} from '../../lib/explorerTarget';
 import { toast } from '../../store/toast';
 import { openWorkspace } from '../../lib/actions';
 import { Button, ConfirmDialog, IconButton, Modal } from '../ui';
@@ -77,6 +81,7 @@ export function FileExplorer() {
   const [dialogName, setDialogName] = useState('');
   const [dialogError, setDialogError] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<FileNode | null>(null);
+  const [selectedNode, setSelectedNode] = useState<SelectedExplorerEntry | null>(null);
   const [busy, setBusy] = useState(false);
   const expandedRef = useRef(expanded);
   useEffect(() => {
@@ -114,6 +119,7 @@ export function FileExplorer() {
     setExpanded(new Set());
     setRootError(null);
     setContextMenu(null);
+    setSelectedNode(null);
     if (workspace) void loadDir(normalizePath(workspace), true);
   }, [workspace, loadDir]);
 
@@ -200,12 +206,30 @@ export function FileExplorer() {
         if (target !== dialog.oldPath) {
           await him.fs.rename(dialog.oldPath, target);
           updatePath(dialog.oldPath, normalizePath(target));
+          setSelectedNode((prev) => {
+            if (!prev) return prev;
+            const oldNorm = normalizePath(dialog.oldPath!).toLowerCase();
+            if (normalizePath(prev.path).toLowerCase() === oldNorm) {
+              return { ...prev, path: normalizePath(target) };
+            }
+            return prev;
+          });
           toast('success', `Renamed to ${name}.`, 'File renamed');
         }
       } else {
-        const target = `${normalizePath(dialog.baseDir).replace(/\/+$/, '')}/${name}`;
+        const base = normalizePath(dialog.baseDir).replace(/\/+$/, '');
+        const target = `${base}/${name}`;
         await him.fs.create(target, dialog.kind === 'folder' ? 'directory' : 'file');
-        if (dialog.kind === 'file') void openFile(normalizePath(target));
+        const normalizedTarget = normalizePath(target);
+        if (workspace && base.toLowerCase() !== normalizePath(workspace).replace(/\/+$/, '').toLowerCase()) {
+          setExpanded((previous) => {
+            const next = new Set(previous);
+            next.add(base);
+            return next;
+          });
+        }
+        setSelectedNode({ path: normalizedTarget, isDirectory: dialog.kind === 'folder' });
+        if (dialog.kind === 'file') void openFile(normalizedTarget);
         toast('success', `${name} created.`, dialog.kind === 'folder' ? 'Folder' : 'File');
       }
       await loadDir(dialog.baseDir);
@@ -227,6 +251,15 @@ export function FileExplorer() {
       await him.fs.trash(target.path);
       if (target.isDirectory) closeTabsUnder(target.path);
       else closeTab(target.path);
+      setSelectedNode((prev) => {
+        if (!prev) return prev;
+        const deletedLower = normalizePath(target.path).replace(/\/+$/, '').toLowerCase();
+        const prevLower = normalizePath(prev.path).replace(/\/+$/, '').toLowerCase();
+        if (prevLower === deletedLower || prevLower.startsWith(`${deletedLower}/`)) {
+          return null;
+        }
+        return prev;
+      });
       useCoreStore.getState().bumpFs();
       void useCoreStore.getState().refreshGit();
       toast('success', `${target.name} moved to the recycle bin.`, 'Deleted');
@@ -278,6 +311,10 @@ export function FileExplorer() {
         activePath &&
           activePath.replaceAll('\\', '/').toLowerCase() === normalized.toLowerCase(),
       );
+      const isSelected = Boolean(
+        selectedNode &&
+          selectedNode.path.replaceAll('\\', '/').toLowerCase() === normalized.toLowerCase(),
+      );
       const hasChangedChildren =
         node.isDirectory && changedDirs.has(relative.toLowerCase());
       return (
@@ -286,11 +323,13 @@ export function FileExplorer() {
             role="button"
             tabIndex={0}
             onClick={() => {
+              setSelectedNode({ path: normalized, isDirectory: node.isDirectory });
               if (node.isDirectory) toggleFolder(node);
               else void openFile(normalized);
             }}
             onKeyDown={(event) => {
               if (event.key === 'Enter') {
+                setSelectedNode({ path: normalized, isDirectory: node.isDirectory });
                 if (node.isDirectory) toggleFolder(node);
                 else void openFile(normalized);
               }
@@ -298,6 +337,7 @@ export function FileExplorer() {
             onContextMenu={(event) => {
               event.preventDefault();
               event.stopPropagation();
+              setSelectedNode({ path: normalized, isDirectory: node.isDirectory });
               setContextMenu({
                 x: Math.min(event.clientX, window.innerWidth - 210),
                 y: Math.min(event.clientY, window.innerHeight - 230),
@@ -309,7 +349,9 @@ export function FileExplorer() {
               'group flex h-[23px] cursor-default select-none items-center gap-1 pr-2 text-[10.5px] outline-none transition-colors',
               isActive
                 ? 'bg-accent/[0.08] text-mist-bright'
-                : 'text-mist-dim hover:bg-ink-800/70 hover:text-mist',
+                : isSelected
+                  ? 'bg-ink-800/80 text-mist-bright'
+                  : 'text-mist-dim hover:bg-ink-800/70 hover:text-mist',
             )}
             style={{ paddingLeft: 7 + depth * 12 }}
           >
@@ -361,21 +403,29 @@ export function FileExplorer() {
     });
   };
 
+  const createBaseDir = workspace ? resolveExplorerCreateDir(workspace, selectedNode) : null;
+  const createTargetLabel =
+    workspace && createBaseDir
+      ? relativeTo(workspace, createBaseDir) === normalizePath(createBaseDir)
+        ? basename(workspace)
+        : relativeTo(workspace, createBaseDir)
+      : '';
+
   const headerActions = (
     <div className="flex items-center gap-0.5">
       <IconButton
-        label="New file"
+        label={createTargetLabel ? `New file in ${createTargetLabel}` : 'New file'}
         size="xs"
         disabled={!workspace}
-        onClick={() => workspace && openDialog('file', normalizePath(workspace))}
+        onClick={() => createBaseDir && openDialog('file', createBaseDir)}
       >
         <FilePlus size={12} />
       </IconButton>
       <IconButton
-        label="New folder"
+        label={createTargetLabel ? `New folder in ${createTargetLabel}` : 'New folder'}
         size="xs"
         disabled={!workspace}
-        onClick={() => workspace && openDialog('folder', normalizePath(workspace))}
+        onClick={() => createBaseDir && openDialog('folder', createBaseDir)}
       >
         <FolderPlus size={12} />
       </IconButton>
@@ -410,24 +460,37 @@ export function FileExplorer() {
         {headerActions}
       </div>
       {workspace && (
-        <div className="flex h-7 shrink-0 items-center gap-1.5 border-b border-line/70 px-2.5 text-[9px] text-mist-faint">
+        <div
+          role="button"
+          tabIndex={0}
+          onClick={() => setSelectedNode(null)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') setSelectedNode(null);
+          }}
+          className="flex h-7 shrink-0 cursor-default items-center gap-1.5 border-b border-line/70 px-2.5 text-[9px] text-mist-faint hover:text-mist"
+          title="Select workspace root"
+        >
           <ChevronDown size={9} className="text-mist-ghost" />
           <FolderOpen size={10} className="text-accent-dim" />
           <span className="min-w-0 flex-1 truncate font-medium uppercase tracking-[0.06em]">
             {basename(workspace)}
           </span>
           {git?.isRepo && git.branch && (
-            <span className="flex items-center gap-1 font-mono text-[8px] text-mist-ghost">
-              <GitBranch size={8} /> {git.branch}
+            <span className="flex min-w-0 items-center gap-1 truncate font-mono text-[8px] text-mist-ghost">
+              <GitBranch size={8} className="shrink-0" /> <span className="truncate">{git.branch}</span>
             </span>
           )}
         </div>
       )}
       <div
         className="thin-scrollbar min-h-0 flex-1 overflow-y-auto py-1"
+        onClick={(event) => {
+          if (event.target === event.currentTarget) setSelectedNode(null);
+        }}
         onContextMenu={(event) => {
           if (!workspace) return;
           event.preventDefault();
+          setSelectedNode(null);
           setContextMenu({
             x: Math.min(event.clientX, window.innerWidth - 210),
             y: Math.min(event.clientY, window.innerHeight - 230),

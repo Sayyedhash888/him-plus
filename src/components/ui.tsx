@@ -60,7 +60,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
     <button
       ref={ref}
       className={cn(
-        'inline-flex select-none items-center justify-center whitespace-nowrap font-medium transition-colors duration-100 disabled:opacity-45',
+        'inline-flex select-none items-center justify-center whitespace-nowrap font-medium transition-colors duration-100 disabled:pointer-events-none disabled:opacity-45',
         buttonVariants[variant],
         buttonSizes[size],
         className,
@@ -96,7 +96,7 @@ export const IconButton = forwardRef<HTMLButtonElement, IconButtonProps>(functio
       aria-label={label}
       title={label}
       className={cn(
-        'inline-flex shrink-0 select-none items-center justify-center border border-transparent text-mist-faint transition-colors duration-100 hover:bg-ink-750/80 hover:text-mist-bright disabled:opacity-40',
+        'inline-flex shrink-0 select-none items-center justify-center border border-transparent text-mist-faint transition-colors duration-100 hover:bg-ink-750/80 hover:text-mist-bright disabled:pointer-events-none disabled:opacity-40',
         sizes[size],
         active && 'bg-ink-750 text-mist-bright border-line',
         tone === 'danger' && 'hover:bg-coral-deep/50 hover:text-coral-soft',
@@ -298,7 +298,7 @@ export function Modal({
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-6">
       <div
-        className="modal-scrim absolute inset-0 animate-fade-in backdrop-blur-[3px]"
+        className="scrim absolute inset-0 animate-fade-in backdrop-blur-[3px]"
         onMouseDown={onClose}
       />
       <div
@@ -468,6 +468,13 @@ export function MarkdownView({
       },
       code({ className: codeClassName, children }: { className?: string; children?: ReactNode }) {
         return <code className={codeClassName}>{children}</code>;
+      },
+      table({ children }: { children?: ReactNode }) {
+        return (
+          <div className="thin-scrollbar my-[0.75em] max-w-full overflow-x-auto">
+            <table>{children}</table>
+          </div>
+        );
       },
       a({ href, children }: { href?: string; children?: ReactNode }) {
         return (

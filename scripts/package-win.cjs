@@ -56,13 +56,15 @@ for (const segments of ptyModules) {
   fs.cpSync(source, target, { recursive: true });
 }
 
+const rootPkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
+
 fs.writeFileSync(
   path.join(appResources, 'package.json'),
   JSON.stringify(
     {
       name: 'him-plus',
       productName: 'HIM+',
-      version: '0.1.0',
+      version: rootPkg.version || '0.2.0',
       description: 'HIM+ — Integrated development environment with AI agents.',
       main: 'dist-electron/main.cjs',
       author: 'HIM+',

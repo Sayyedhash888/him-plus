@@ -135,7 +135,7 @@ const onyx: AppTheme = {
     mist: '#B7B3AA',
     mistDim: '#8A867D',
     mistFaint: '#66635C',
-    mistGhost: '#45433E',
+    mistGhost: '#484641',
     accent: '#E8E2D6',
     accentSoft: '#FFFDF7',
     accentDim: '#6A655A',
@@ -212,7 +212,7 @@ const graphite: AppTheme = {
     mist: '#B4B8BD',
     mistDim: '#8C9198',
     mistFaint: '#686E75',
-    mistGhost: '#484E55',
+    mistGhost: '#4A5057',
     accent: '#B5C0CA',
     accentSoft: '#E4E9EE',
     accentDim: '#616D78',
@@ -365,9 +365,9 @@ const marimo: AppTheme = {
     lineFaint: '#E9E1D2',
     mistBright: '#1E2B24',
     mist: '#3E4A42',
-    mistDim: '#6A746C',
+    mistDim: '#677169',
     mistFaint: '#858D85',
-    mistGhost: '#A9B0A7',
+    mistGhost: '#A8AFA6',
     accent: '#1F6B51',
     accentSoft: '#144937',
     accentDim: '#88AE9D',
@@ -598,7 +598,7 @@ const sandstone: AppTheme = {
     mist: '#BEB4A2',
     mistDim: '#948A79',
     mistFaint: '#70675A',
-    mistGhost: '#4D463B',
+    mistGhost: '#534C42',
     accent: '#C9B58A',
     accentSoft: '#E7D8B7',
     accentDim: '#6F6041',
@@ -668,6 +668,7 @@ export const THEMES: AppTheme[] = [
 
 export const DEFAULT_THEME_ID: ThemeId = 'onyx';
 const THEME_STORAGE_KEY = 'him.theme';
+const BOOT_STORAGE_KEY = 'him.theme-boot';
 
 export function getTheme(id?: string | null): AppTheme {
   return THEMES.find((theme) => theme.id === id) || THEMES[0];
@@ -733,6 +734,16 @@ export function applyThemeCss(theme: AppTheme): void {
   root.style.colorScheme = theme.mode;
   try {
     window.localStorage.setItem(THEME_STORAGE_KEY, theme.id);
+    // index.html replays these before the bundle runs so the first paint is
+    // already in the right theme.
+    window.localStorage.setItem(
+      BOOT_STORAGE_KEY,
+      JSON.stringify({
+        [cssVarName('ink950')]: hexToRgbTriplet(theme.colors.ink950),
+        [cssVarName('ink900')]: hexToRgbTriplet(theme.colors.ink900),
+        [cssVarName('mistBright')]: hexToRgbTriplet(theme.colors.mistBright),
+      }),
+    );
   } catch {
     // ignore
   }

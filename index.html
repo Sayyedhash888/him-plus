@@ -1,17 +1,24 @@
 <!doctype html>
-<html lang="en" class="dark">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="color-scheme" content="dark" />
     <link rel="icon" type="image/svg+xml" href="./brand/him-icon.svg" />
     <title>HIM+ · Integrated Development Environment</title>
+    <script>
+      try {
+        var boot = JSON.parse(localStorage.getItem('him.theme-boot') || 'null');
+        if (boot) {
+          for (var name in boot) document.documentElement.style.setProperty(name, boot[name]);
+        }
+      } catch (error) {}
+    </script>
     <style>
       html,
       body {
         margin: 0;
-        background: #080808;
-        color: #f2efe8;
+        background: rgb(var(--ink-900, 8 8 8));
+        color: rgb(var(--mist-bright, 242 239 232));
       }
     </style>
   </head>

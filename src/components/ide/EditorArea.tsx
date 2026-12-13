@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Editor from '@monaco-editor/react';
 import { DiffEditor } from '@monaco-editor/react';
 import {
@@ -9,6 +9,7 @@ import {
   MessageSquare,
   PanelBottom,
   Play,
+  ScrollText,
   Sparkles,
   SquareTerminal,
   X,
@@ -36,7 +37,10 @@ import { breakpointKey, useDebugStore } from '../../store/debug';
 import { useAppTheme } from '../../lib/useTheme';
 import { monacoThemeName } from '../../lib/themes';
 import { useClickOutside } from '../../lib/hooks';
-import { runCommandForTab } from '../../lib/runCommand';
+import { isRunnableTab } from '../../lib/runCommand';
+import { resolveTabRunCommand } from '../../lib/runTab';
+import { useOutputStore } from '../../store/output';
+import { toast } from '../../store/toast';
 
 function modelUri(path: string): string {
   return monaco.Uri.file(path).toString();
@@ -57,7 +61,6 @@ export function EditorArea({ active }: { active: boolean }) {
   const toggleAiPanel = useEditorStore((state) => state.toggleAiPanel);
   const bottomOpen = useEditorStore((state) => state.bottomOpen);
   const setBottomOpen = useEditorStore((state) => state.setBottomOpen);
-  const setSidebarView = useEditorStore((state) => state.setSidebarView);
   const requestTerminalCommand = useEditorStore((state) => state.requestTerminalCommand);
   const workspace = useCoreStore((state) => state.workspace);
   const minimap = useConfigStore((state) => state.config?.prefs.minimap !== false);
@@ -246,11 +249,14 @@ export function EditorArea({ active }: { active: boolean }) {
   const debugBreakpoints = useDebugStore((state) => state.breakpoints);
   const debugCurrentPath = useDebugStore((state) => state.currentPath);
   const debugCurrentLine = useDebugStore((state) => state.currentLine);
-  const breakpointDecorations = useRef<string[]>([]);
+  // Decoration ids are per model: reusing one list across tab switches leaves
+  // stale glyphs behind, because an id is unknown to every other model.
+  const breakpointDecorations = useRef(new Map<string, string[]>());
 
   useEffect(() => {
     const editor = editorRef.current;
-    if (!editor || !activeTab || (activeTab.kind && activeTab.kind !== 'text')) return;
+    const model = editor?.getModel();
+    if (!editor || !model || !activeTab || (activeTab.kind && activeTab.kind !== 'text')) return;
     const key = breakpointKey(activeTab.path);
     const lines =
       debugBreakpoints[
@@ -269,9 +275,9 @@ export function EditorArea({ active }: { active: boolean }) {
         options: { isWholeLine: true, className: 'dap-current-line' },
       });
     }
-    breakpointDecorations.current = editor.deltaDecorations(
-      breakpointDecorations.current,
-      decorations,
+    breakpointDecorations.current.set(
+      key,
+      model.deltaDecorations(breakpointDecorations.current.get(key) || [], decorations),
     );
   }, [activeTab?.path, debugBreakpoints, debugCurrentPath, debugCurrentLine]);
 
@@ -302,19 +308,28 @@ export function EditorArea({ active }: { active: boolean }) {
 
   const relative = activeTab && workspace ? relativeTo(workspace, activeTab.path) : activeTab?.name || '';
   const segments = relative.split('/').filter(Boolean);
-  const runCommand = activeTab ? runCommandForTab(activeTab) : null;
+  const runnable = activeTab ? isRunnableTab(activeTab) : false;
 
-  const runActiveFile = async (newTerminal: boolean) => {
+  const runActiveFile = async (target: 'active' | 'new' | 'output') => {
     const tab = activeTabFrom(useEditorStore.getState());
     if (!tab) return;
-    const command = runCommandForTab(tab);
-    if (!command) return;
     setRunMenuOpen(false);
     if (tab.dirty) {
       const saved = await useEditorStore.getState().save(tab.path);
       if (!saved) return;
     }
-    requestTerminalCommand(command, { newTerminal });
+    const command = await resolveTabRunCommand(tab);
+    if (!command) return;
+    if (target === 'output') {
+      const cwd = useCoreStore.getState().workspace;
+      if (!cwd) {
+        toast('error', 'Open a folder before running a file.', 'No workspace');
+        return;
+      }
+      void useOutputStore.getState().runCommand(command, cwd, relativeTo(cwd, tab.path));
+      return;
+    }
+    requestTerminalCommand(command, { newTerminal: target === 'new' });
   };
 
   return (
@@ -323,6 +338,13 @@ export function EditorArea({ active }: { active: boolean }) {
         <div
           ref={tabBarRef}
           className="no-scrollbar flex min-w-0 flex-1 items-stretch overflow-x-auto"
+          onWheel={(event) => {
+            // The strip only scrolls sideways, so a plain wheel would do nothing
+            // and off-screen tabs would be unreachable.
+            if (event.deltaY !== 0 && event.deltaX === 0) {
+              event.currentTarget.scrollLeft += event.deltaY;
+            }
+          }}
         >
           {tabs.length === 0 && (
             <div className="flex items-center gap-2 px-3 text-[9px] text-mist-ghost">
@@ -347,7 +369,7 @@ export function EditorArea({ active }: { active: boolean }) {
                 }}
                 title={workspace ? relativeTo(workspace, tab.path) : tab.path}
                 className={cn(
-                  'group relative flex h-full min-w-[120px] max-w-[210px] shrink-0 cursor-default items-center gap-1.5 border-r border-line/70 px-2.5 text-[10.5px] outline-none transition-colors',
+                  'group relative flex h-full min-w-[120px] max-w-[210px] shrink-0 cursor-default items-center gap-1.5 border-r border-line/70 px-2.5 text-[10.5px] transition-colors',
                   isActive
                     ? 'bg-ink-900 text-mist-bright'
                     : 'bg-ink-950/30 text-mist-faint hover:bg-ink-850/70 hover:text-mist',
@@ -430,8 +452,8 @@ export function EditorArea({ active }: { active: boolean }) {
             </span>
           ))}
           <div className="flex-1" />
-          {activeTab.dirty && <span className="text-sand/80">modified</span>}
-          <span className="ml-2 font-mono uppercase tracking-[0.08em]">
+          {activeTab.dirty && <span className="shrink-0 text-sand/80">modified</span>}
+          <span className="ml-2 shrink-0 font-mono uppercase tracking-[0.08em]">
             {activeTab.kind === 'image'
               ? 'image'
               : activeTab.kind === 'notebook'
@@ -440,16 +462,16 @@ export function EditorArea({ active }: { active: boolean }) {
                   ? 'diff'
                   : languageForPath(activeTab.path)}
           </span>
-          {runCommand && (
+          {runnable && (
             <div
               ref={runMenuRef}
-              className="relative ml-2 flex h-5 items-stretch overflow-visible rounded border border-mint/25 bg-mint/[0.04]"
+              className="relative ml-2 flex h-5 shrink-0 items-stretch overflow-visible rounded border border-mint/25 bg-mint/[0.04]"
             >
               <button
-                onClick={() => void runActiveFile(false)}
+                onClick={() => void runActiveFile('active')}
                 className="flex items-center gap-1 rounded-l px-1.5 text-[8px] font-medium text-mint transition-colors hover:bg-mint/10"
-                title="Run Python file"
-                aria-label="Run Python file"
+                title="Run file"
+                aria-label="Run file"
               >
                 <Play size={8} fill="currentColor" />
                 Run
@@ -471,13 +493,13 @@ export function EditorArea({ active }: { active: boolean }) {
                 >
                   <button
                     role="menuitem"
-                    onClick={() => void runActiveFile(false)}
+                    onClick={() => void runActiveFile('active')}
                     className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-ink-750"
                   >
                     <Play size={11} className="mt-0.5 shrink-0 text-mint" />
                     <span className="min-w-0 flex-1">
                       <span className="block text-[10px] font-medium text-mist-bright">
-                        Run Python file
+                        Run file
                       </span>
                       <span className="mt-0.5 block text-[8.5px] text-mist-ghost">
                         Active terminal · saves first
@@ -486,7 +508,7 @@ export function EditorArea({ active }: { active: boolean }) {
                   </button>
                   <button
                     role="menuitem"
-                    onClick={() => void runActiveFile(true)}
+                    onClick={() => void runActiveFile('new')}
                     className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-ink-750"
                   >
                     <SquareTerminal size={11} className="mt-0.5 shrink-0 text-mist-faint" />
@@ -499,6 +521,21 @@ export function EditorArea({ active }: { active: boolean }) {
                       </span>
                     </span>
                   </button>
+                  <button
+                    role="menuitem"
+                    onClick={() => void runActiveFile('output')}
+                    className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-ink-750"
+                  >
+                    <ScrollText size={11} className="mt-0.5 shrink-0 text-accent" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-[10px] font-medium text-mist-bright">
+                        Run in Output
+                      </span>
+                      <span className="mt-0.5 block text-[8.5px] text-mist-ghost">
+                        Output window · non-interactive
+                      </span>
+                    </span>
+                  </button>
                 </div>
               )}
             </div>
@@ -506,7 +543,7 @@ export function EditorArea({ active }: { active: boolean }) {
           {(activeTab.kind === undefined || activeTab.kind === 'text') && (
             <button
               onClick={() => openInlineRef.current()}
-              className="ml-2 flex h-5 items-center gap-1 rounded border border-line px-1.5 text-[8px] text-mist-ghost transition-colors hover:border-accent/25 hover:text-accent-soft"
+              className="ml-2 flex h-5 shrink-0 items-center gap-1 rounded border border-line px-1.5 text-[8px] text-mist-ghost transition-colors hover:border-accent/25 hover:text-accent-soft"
               title="Inline edit with HIM (Ctrl+K)"
             >
               <Sparkles size={8} /> Inline
@@ -628,7 +665,7 @@ export function EditorArea({ active }: { active: boolean }) {
           />
           )
         ) : (
-          <Welcome active={active} />
+          <Welcome />
         )}
         {inlineSession && (
           <InlineCtrlK
@@ -673,7 +710,7 @@ export function EditorArea({ active }: { active: boolean }) {
   );
 }
 
-function Welcome({ active }: { active: boolean }) {
+function Welcome() {
   const workspace = useCoreStore((state) => state.workspace);
   const git = useCoreStore((state) => state.git);
   const setSidebarView = useEditorStore((state) => state.setSidebarView);
@@ -699,7 +736,7 @@ function Welcome({ active }: { active: boolean }) {
         <h1 className="mt-2 text-balance text-[24px] font-semibold leading-[1.15] tracking-[-0.035em] text-mist-bright">
           A precise surface for
           <br />
-          <span className="text-mist-faint">AI-native edits.</span>
+          <span className="text-mist-dim">AI-native edits.</span>
         </h1>
         <p className="mt-3 max-w-[390px] text-[10.5px] leading-relaxed text-mist-faint">
           Open a file, press Ctrl+K to edit with a fast model, and review every proposal as a real

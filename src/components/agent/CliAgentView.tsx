@@ -25,7 +25,7 @@ import {
 } from '../../lib/cliTranscript';
 import { useConfigStore } from '../../store/config';
 import { useSessionStore } from '../../store/sessions';
-import { initCliListeners, segmentText, useCliStore } from '../../store/cliSessions';
+import { initCliListeners, segmentText, useCliStore, type CliSegment } from '../../store/cliSessions';
 import { Button, Spinner } from '../ui';
 
 /**
@@ -166,13 +166,15 @@ function RawTerminal({
       lineEscapeRef.current = lineEscape;
     });
     // Ctrl+V pastes into the PTY explicitly; Electron's menu paste can miss the
-    // hidden xterm textarea when the terminal was not focused yet.
+    // hidden xterm textarea when the terminal was not focused yet. preventDefault
+    // stops the browser's own paste as well, or the text would land twice.
     term.attachCustomKeyEventHandler((event) => {
       if (
         event.type === 'keydown' &&
         (event.ctrlKey || event.metaKey) &&
         event.key.toLowerCase() === 'v'
       ) {
+        event.preventDefault();
         void navigator.clipboard
           .readText()
           .then((text) => {
@@ -224,7 +226,7 @@ function RawTerminal({
   return (
     <div
       ref={containerRef}
-      className="h-full w-full bg-[#0b0e14] px-3 py-2"
+      className="h-full w-full bg-[#0b0e14]"
       onMouseDown={() => termRef.current?.focus()}
       onTouchStart={() => termRef.current?.focus()}
     />
@@ -250,6 +252,8 @@ export function CliAgentView({ session }: { session: AgentSession }) {
   const liveAssistantIdRef = useRef<string | null>(null);
   const outputTokensRef = useRef(0);
   const patchTimerRef = useRef<number | null>(null);
+  const lastPatchRef = useRef(0);
+  const segmentTextCache = useRef(new WeakMap<CliSegment, string>());
   const hydratedRef = useRef(false);
   const hydratedSegmentCountRef = useRef(0);
   const hydratedTailRef = useRef<string | null>(null);
@@ -380,14 +384,16 @@ export function CliAgentView({ session }: { session: AgentSession }) {
   }, [profile?.id, session.id]);
 
   useEffect(() => {
-    const node = scrollRef.current;
-    if (node) node.scrollTop = node.scrollHeight;
-  }, [segments.length, status]);
-
-  useEffect(() => {
     // Switching back to the transcript returns focus to the message box.
     if (!rawOpen) composerRef.current?.focus();
   }, [rawOpen]);
+
+  useEffect(() => {
+    const node = composerRef.current;
+    if (!node) return;
+    node.style.height = 'auto';
+    node.style.height = `${Math.min(node.scrollHeight, 128)}px`;
+  }, [input]);
 
   const sendRaw = (data: string) => {
     void him.cliAgent.input(session.id, data);
@@ -476,10 +482,18 @@ export function CliAgentView({ session }: { session: AgentSession }) {
     void navigator.clipboard.writeText(text).catch(() => undefined);
   };
 
-  const output = useMemo(
-    () => segments.map((segment) => ({ ...segment, text: segmentText(segment) })),
-    [segments],
-  );
+  const output = useMemo(() => {
+    // Only the last segment grows while a command runs, so sanitize each
+    // segment once instead of re-running the whole transcript per PTY chunk.
+    const cache = segmentTextCache.current;
+    return segments.map((segment) => {
+      const cached = cache.get(segment);
+      if (cached !== undefined) return { ...segment, text: cached };
+      const text = segmentText(segment);
+      cache.set(segment, text);
+      return { ...segment, text };
+    });
+  }, [segments]);
 
   const fullScreen = useMemo(
     () => isFullScreenTui(segments.map((segment) => segment.raw).join('')),
@@ -487,6 +501,13 @@ export function CliAgentView({ session }: { session: AgentSession }) {
   );
 
   const latestOutput = output.length > 0 ? output[output.length - 1].text : '';
+
+  useEffect(() => {
+    // The last segment keeps growing mid-command, so keying on the segment
+    // count alone stops following the output.
+    const node = scrollRef.current;
+    if (node) node.scrollTop = node.scrollHeight;
+  }, [output.length, latestOutput.length, status]);
 
   useEffect(() => {
     // Mirror live terminal output into the persisted assistant message (throttled)
@@ -503,8 +524,9 @@ export function CliAgentView({ session }: { session: AgentSession }) {
       liveAssistantIdRef.current = appendMirrorMessage('assistant', '', true);
       outputTokensRef.current = 0;
     }
-    if (patchTimerRef.current) window.clearTimeout(patchTimerRef.current);
-    patchTimerRef.current = window.setTimeout(() => {
+    const patch = () => {
+      patchTimerRef.current = null;
+      lastPatchRef.current = Date.now();
       const messageId = liveAssistantIdRef.current;
       if (!messageId) return;
       const lastSegment = segmentsNow[segmentsNow.length - 1];
@@ -519,7 +541,12 @@ export function CliAgentView({ session }: { session: AgentSession }) {
           .getState()
           .addUsage(session.id, { input: 0, output: delta, estimated: true });
       }
-    }, 120);
+    };
+    if (patchTimerRef.current) window.clearTimeout(patchTimerRef.current);
+    // A plain debounce never fires while a CLI streams faster than the delay,
+    // so the mirror would stall until the output pauses.
+    if (Date.now() - lastPatchRef.current >= 500) patch();
+    else patchTimerRef.current = window.setTimeout(patch, 120);
     return () => {
       if (patchTimerRef.current) window.clearTimeout(patchTimerRef.current);
     };
@@ -532,16 +559,16 @@ export function CliAgentView({ session }: { session: AgentSession }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-2 border-b border-line px-3">
-        <span className="text-[10px] font-medium text-mist-bright">
+      <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-x-2 gap-y-1 border-b border-line px-3 py-1">
+        <span className="min-w-0 truncate text-[10px] font-medium text-mist-bright">
           {profile?.name || 'CLI agent'}
         </span>
-        <span className="rounded border border-accent/20 bg-accent/[0.05] px-1 py-px font-mono text-[7px] uppercase tracking-wide text-accent-soft">
+        <span className="shrink-0 rounded border border-accent/20 bg-accent/[0.05] px-1 py-px font-mono text-[8px] uppercase tracking-wide text-accent-soft">
           CLI
         </span>
         <span
           className={cn(
-            'flex items-center gap-1 font-mono text-[8.5px]',
+            'flex shrink-0 items-center gap-1 font-mono text-[8.5px]',
             status === 'running'
               ? 'text-mint'
               : status === 'error' || status === 'exited'
@@ -553,7 +580,7 @@ export function CliAgentView({ session }: { session: AgentSession }) {
           {status === 'idle' ? 'ready' : status}
           {status === 'exited' && state?.exitCode != null ? ` (code ${state.exitCode})` : ''}
         </span>
-        <div className="ml-auto flex items-center gap-1">
+        <div className="ml-auto flex flex-wrap items-center justify-end gap-1">
           <Button
             size="xs"
             variant="ghost"

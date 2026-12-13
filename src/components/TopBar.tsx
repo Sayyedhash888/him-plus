@@ -265,7 +265,7 @@ export function TopBar() {
           </button>
           <button
             onClick={() => him.window.close()}
-            className="flex h-8 w-9 items-center justify-center rounded-md text-mist-faint transition-colors hover:bg-coral/90 hover:text-white"
+            className="flex h-8 w-9 items-center justify-center rounded-md text-mist-faint transition-colors hover:bg-coral/90 hover:text-ink-950"
             aria-label="Close"
           >
             <X size={12} />

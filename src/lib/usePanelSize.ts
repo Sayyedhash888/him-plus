@@ -14,7 +14,11 @@ export interface PanelSizeOptions {
 
 export interface PanelSizeResult {
   size: number;
-  startResize(event: React.MouseEvent): void;
+  min: number;
+  max: number;
+  startResize(event: React.PointerEvent): void;
+  /** Moves the edge by `delta` px in screen direction (keyboard resizing). */
+  nudge(delta: number): void;
   reset(): void;
 }
 
@@ -46,10 +50,15 @@ export function usePanelSize({ key, initial, min, max, side }: PanelSizeOptions)
     }
   }, [key, size]);
 
+  // The caller can shrink `max` when the window does; the panel has to follow.
+  useEffect(() => {
+    setSize((current) => clamp(current));
+  }, [clamp]);
+
   const drag = useRef<{ startX: number; startSize: number } | null>(null);
 
   useEffect(() => {
-    const handleMove = (event: MouseEvent) => {
+    const handleMove = (event: PointerEvent) => {
       if (!drag.current) return;
       const delta = event.clientX - drag.current.startX;
       setSize(clamp(side === 'left' ? drag.current.startSize + delta : drag.current.startSize - delta));
@@ -60,20 +69,30 @@ export function usePanelSize({ key, initial, min, max, side }: PanelSizeOptions)
       document.body.style.userSelect = '';
       document.body.style.cursor = '';
     };
-    window.addEventListener('mousemove', handleMove);
-    window.addEventListener('mouseup', handleUp);
+    window.addEventListener('pointermove', handleMove);
+    window.addEventListener('pointerup', handleUp);
+    window.addEventListener('pointercancel', handleUp);
+    window.addEventListener('blur', handleUp);
     return () => {
-      window.removeEventListener('mousemove', handleMove);
-      window.removeEventListener('mouseup', handleUp);
+      window.removeEventListener('pointermove', handleMove);
+      window.removeEventListener('pointerup', handleUp);
+      window.removeEventListener('pointercancel', handleUp);
+      window.removeEventListener('blur', handleUp);
     };
   }, [clamp, side]);
 
-  const startResize = (event: React.MouseEvent) => {
+  const startResize = (event: React.PointerEvent) => {
     event.preventDefault();
+    // Capture keeps the drag alive outside the window, so releasing there still
+    // ends it instead of leaving the resize cursor stuck on the body.
+    event.currentTarget.setPointerCapture(event.pointerId);
     drag.current = { startX: event.clientX, startSize: size };
     document.body.style.userSelect = 'none';
     document.body.style.cursor = 'col-resize';
   };
 
-  return { size, startResize, reset: () => setSize(initial) };
+  const nudge = (delta: number) =>
+    setSize((current) => clamp(current + (side === 'left' ? delta : -delta)));
+
+  return { size, min, max, startResize, nudge, reset: () => setSize(initial) };
 }

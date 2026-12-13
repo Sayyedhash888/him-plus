@@ -293,7 +293,7 @@ function ChangesPanel({ session }: { session: AgentSession }) {
                 </span>
                 <span
                   className={cn(
-                    'shrink-0 rounded border px-1 text-[7.5px] font-semibold uppercase',
+                    'shrink-0 rounded border px-1 text-[8px] font-semibold uppercase',
                     change.kind === 'added'
                       ? 'border-mint/25 bg-mint/[0.05] text-mint'
                       : 'border-sand/20 bg-sand/[0.04] text-sand',

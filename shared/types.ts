@@ -636,6 +636,15 @@ export interface PtyCreateResult {
   shell: string;
 }
 
+export interface PtyRunResult {
+  ok: boolean;
+  interrupted: boolean;
+}
+
+export type CppRunResult =
+  | { ok: true; command: string; label: string }
+  | { ok: false; error: string };
+
 export interface PtyDataEvent {
   id: string;
   chunk: string;
@@ -966,10 +975,15 @@ export interface HimApi {
   pty: {
     create(cwd: string, cols?: number, rows?: number): Promise<PtyCreateResult>;
     input(id: string, data: string): Promise<void>;
+    runCommand(id: string, command: string): Promise<PtyRunResult>;
+    interrupt(id: string): Promise<boolean>;
     resize(id: string, cols: number, rows: number): Promise<void>;
     kill(id: string): Promise<void>;
     dispose(id: string): Promise<void>;
     onData(callback: (event: PtyDataEvent) => void): () => void;
+  };
+  cpp: {
+    prepareRun(path: string): Promise<CppRunResult>;
   };
   nb: {
     open(path: string): Promise<NotebookData>;

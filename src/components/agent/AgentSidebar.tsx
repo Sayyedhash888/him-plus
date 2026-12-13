@@ -297,12 +297,12 @@ export function AgentSidebar({ width = 272 }: { width?: number }) {
                   {session.title}
                 </span>
                 {session.backend === 'acp' && (
-                  <span className="shrink-0 rounded border border-accent/20 bg-accent/[0.05] px-1 py-px font-mono text-[7px] uppercase tracking-wide text-accent-soft">
+                  <span className="shrink-0 rounded border border-accent/20 bg-accent/[0.05] px-1 py-px font-mono text-[8px] uppercase tracking-wide text-accent-soft">
                     ACP
                   </span>
                 )}
                 {session.backend === 'cli' && (
-                  <span className="shrink-0 rounded border border-sand/20 bg-sand/[0.05] px-1 py-px font-mono text-[7px] uppercase tracking-wide text-sand-soft">
+                  <span className="shrink-0 rounded border border-sand/20 bg-sand/[0.05] px-1 py-px font-mono text-[8px] uppercase tracking-wide text-sand-soft">
                     CLI
                   </span>
                 )}
@@ -380,7 +380,7 @@ export function AgentSidebar({ width = 272 }: { width?: number }) {
                     <span className="max-w-[92px] truncate font-mono">
                       {session.worktree.branch.replace(/^him\//, '')}
                     </span>
-                    <span className="rounded border border-mint/20 px-0.5 text-[7px] uppercase tracking-wide">
+                    <span className="rounded border border-mint/20 px-0.5 text-[8px] uppercase tracking-wide">
                       wt
                     </span>
                   </span>

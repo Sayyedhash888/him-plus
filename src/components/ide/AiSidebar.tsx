@@ -159,7 +159,7 @@ function CompactMessage({ message, session }: { message: ChatEntry; session: Age
         <div className="max-w-[90%] whitespace-pre-wrap break-word rounded-lg rounded-tr-sm border border-line bg-ink-750/70 px-2.5 py-2 text-[10.5px] leading-relaxed text-mist-bright">
           {message.content}
         </div>
-        <span className="mt-0.5 font-mono text-[7.5px] text-mist-ghost">
+        <span className="mt-0.5 font-mono text-[8px] text-mist-ghost">
           {new Date(message.createdAt).toLocaleTimeString([], {
             hour: '2-digit',
             minute: '2-digit',
@@ -179,7 +179,7 @@ function CompactMessage({ message, session }: { message: ChatEntry; session: Age
       <div className="min-w-0 flex-1">
         <div className="mb-1 flex items-center gap-2">
           <span className="text-[9.5px] font-semibold text-mist">HIM Agent</span>
-          <span className="font-mono text-[7.5px] text-mist-ghost">
+          <span className="font-mono text-[8px] text-mist-ghost">
             {new Date(message.createdAt).toLocaleTimeString([], {
               hour: '2-digit',
               minute: '2-digit',
@@ -273,7 +273,7 @@ function NoSession() {
           Open Mission Control
         </button>
       </div>
-      <div className="mt-5 flex items-center gap-1.5 font-mono text-[7.5px] text-mist-ghost">
+      <div className="mt-5 flex items-center gap-1.5 font-mono text-[8px] text-mist-ghost">
         <kbd>@</kbd> context
         <kbd>/</kbd> commands
         <kbd>Shift+Tab</kbd> preset
@@ -431,10 +431,7 @@ export function AiSidebar({ active, width = 344 }: { active: boolean; width?: nu
   return (
     <aside
       style={{ width }}
-      className={cn(
-        'flex shrink-0 flex-col border-l border-line bg-ink-850/35',
-        active ? '' : '',
-      )}
+      className="flex shrink-0 flex-col border-l border-line bg-ink-850/35"
     >
       <div className="flex h-11 shrink-0 items-center gap-1 border-b border-line bg-ink-900/40 px-2">
         <div ref={selectorRef} className="relative min-w-0 flex-1">
@@ -516,7 +513,7 @@ export function AiSidebar({ active, width = 344 }: { active: boolean; width?: nu
                         <span className="min-w-0 flex-1 truncate text-[10px] text-mist">
                           {profile.name}
                         </span>
-                        <span className="font-mono text-[7px] uppercase tracking-wide text-mist-ghost">
+                        <span className="font-mono text-[8px] uppercase tracking-wide text-mist-ghost">
                           ACP
                         </span>
                       </button>
@@ -532,7 +529,7 @@ export function AiSidebar({ active, width = 344 }: { active: boolean; width?: nu
                         <span className="min-w-0 flex-1 truncate text-[10px] text-mist">
                           {profile.name}
                         </span>
-                        <span className="font-mono text-[7px] uppercase tracking-wide text-mist-ghost">
+                        <span className="font-mono text-[8px] uppercase tracking-wide text-mist-ghost">
                           CLI
                         </span>
                       </button>
@@ -596,7 +593,7 @@ export function AiSidebar({ active, width = 344 }: { active: boolean; width?: nu
           {visibleMessages.map((message) => (
             <CompactMessage key={message.id} message={message} session={session} />
           ))}
-          <div className="flex items-center justify-center gap-1.5 pt-1 text-[7.5px] text-mist-ghost">
+          <div className="flex items-center justify-center gap-1.5 pt-1 text-[8px] text-mist-ghost">
             <Bot size={8} />
             {session.status === 'running'
               ? 'Agent is working · synced with Mission Control'

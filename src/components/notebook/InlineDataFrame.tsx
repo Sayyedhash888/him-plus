@@ -133,7 +133,7 @@ export function InlineDataFrame({
           <span className="font-mono text-[9.5px] text-mist-bright">{selectedName}</span>
         )}
         {saved && (
-          <span className="rounded border border-sand/25 bg-sand/[0.05] px-1 font-mono text-[7px] uppercase tracking-wide text-sand-soft">
+          <span className="rounded border border-sand/25 bg-sand/[0.05] px-1 font-mono text-[8px] uppercase tracking-wide text-sand-soft">
             saved output
           </span>
         )}
@@ -221,7 +221,7 @@ export function InlineDataFrame({
                       <span className="max-w-[150px] truncate text-[9.5px] text-mist-bright">
                         {column.name}
                       </span>
-                      <span className="rounded border border-line px-1 text-[6.5px] uppercase tracking-wide text-mist-ghost">
+                      <span className="rounded border border-line px-1 text-[8px] uppercase tracking-wide text-mist-ghost">
                         {kind === 'number' ? 'num' : kind === 'text' ? 'str' : column.dtype}
                       </span>
                       <span className="ml-auto text-[8px] text-accent">
@@ -232,7 +232,7 @@ export function InlineDataFrame({
                           : <ArrowDownUp size={7} className="text-mist-ghost/50" />}
                       </span>
                     </button>
-                    <div className="mt-0.5 flex items-center gap-1 text-[7.5px] font-normal text-mist-ghost">
+                    <div className="mt-0.5 flex items-center gap-1 text-[8px] font-normal text-mist-ghost">
                       <span>null {column.nulls}</span>
                       <span>· {column.unique} uniq</span>
                     </div>
@@ -252,7 +252,7 @@ export function InlineDataFrame({
                         {top.slice(0, 3).map((item) => (
                           <div
                             key={item.value}
-                            className="flex items-center gap-1 text-[7px] font-normal text-mist-faint"
+                            className="flex items-center gap-1 text-[8px] font-normal text-mist-faint"
                           >
                             <span className="min-w-0 flex-1 truncate">{item.value}</span>
                             <span className="text-mist-ghost">
@@ -306,7 +306,7 @@ export function InlineDataFrame({
           </tbody>
         </table>
       </div>
-      <div className="flex flex-wrap items-center gap-2 border-t border-line px-2 py-1 font-mono text-[7.5px] text-mist-ghost">
+      <div className="flex flex-wrap items-center gap-2 border-t border-line px-2 py-1 font-mono text-[8px] text-mist-ghost">
         <span>
           Inline preview: {visibleRows.length} of {rows.length}
           {query ? ` filtered from ${frame.rows.length}` : ''} captured rows · full DataFrame stays

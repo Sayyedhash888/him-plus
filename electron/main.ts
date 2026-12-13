@@ -11,6 +11,7 @@ import { registerGitIpc } from './git';
 import { registerLlmIpc } from './llm';
 import { registerShellIpc, killAllBackgroundProcesses } from './shell';
 import { disposeAllPtys, registerPtyIpc } from './pty';
+import { registerCppIpc } from './cppRun';
 import { disposeAllNotebooks, registerNotebookIpc } from './nb';
 import { disposeDebugSession, registerDebugIpc } from './debug';
 import { disposeCopilotSession, registerCopilotIpc } from './copilot';
@@ -21,6 +22,7 @@ import { registerCheckpointIpc } from './checkpoints';
 import { registerWebIpc } from './web';
 import { registerWatchIpc, stopWatching } from './watcher';
 import { disposeMcpClients, registerMcpIpc } from './mcp';
+import { getTheme } from '../src/lib/themes';
 import type { ConfirmOptions } from '../shared/types';
 
 app.setName('HIM+');
@@ -147,6 +149,7 @@ function registerFeatureIpc(): void {
   registerMcpIpc();
   registerLspIpc();
   registerPtyIpc();
+  registerCppIpc();
   registerNotebookIpc();
   registerDebugIpc();
   registerCopilotIpc();
@@ -165,7 +168,7 @@ function createWindow(): void {
     minHeight: 660,
     show: false,
     frame: false,
-    backgroundColor: '#080808',
+    backgroundColor: getTheme(configStore.load().prefs.theme).colors.ink900,
     title: 'HIM+',
     icon: path.join(__dirname, 'icon.png'),
     webPreferences: {

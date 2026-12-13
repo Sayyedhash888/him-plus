@@ -162,7 +162,6 @@ export function SessionToolsDialog({
               value={target}
               onChange={(event) => setTarget(event.target.value)}
               className="him-input h-8 w-full text-[10px]"
-              style={{ colorScheme: 'dark' }}
             >
               <option value="new">New agent · Review: {session.title}</option>
               {sessions

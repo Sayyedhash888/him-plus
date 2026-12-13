@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Editor from '@monaco-editor/react';
 import type * as Monaco from 'monaco-editor';
 import { monaco } from '../../lib/monaco-setup';
@@ -44,7 +44,11 @@ export function CellCodeEditor({
   const modelUri = `inmemory://him-notebook/${encodeURIComponent(notebookPath)}/${cellId}`;
   const lineCount = Math.max(1, value.split('\n').length);
   const lineHeight = 18;
-  const height = Math.min(420, Math.max(56, lineCount * lineHeight + 18));
+  // First paint only: the real height comes from Monaco, because a wrapped line
+  // takes more room than its line count suggests.
+  const [height, setHeight] = useState(() =>
+    Math.min(420, Math.max(56, lineCount * lineHeight + 18)),
+  );
 
   useEffect(() => {
     return () => {
@@ -55,6 +59,12 @@ export function CellCodeEditor({
 
   const handleMount = (editor: Monaco.editor.IStandaloneCodeEditor) => {
     editorRef.current = editor;
+    // getContentHeight() already counts the editor padding and a visible
+    // horizontal scrollbar, so the cell never hides content behind its border.
+    const fitToContent = () =>
+      setHeight(Math.min(420, Math.max(56, editor.getContentHeight())));
+    fitToContent();
+    editor.onDidContentSizeChange(fitToContent);
     editor.addCommand(monaco.KeyMod.Shift | monaco.KeyCode.Enter, () => onRun());
     editor.addCommand(
       monaco.KeyMod.Shift | monaco.KeyMod.Alt | monaco.KeyCode.Enter,
@@ -102,7 +112,7 @@ export function CellCodeEditor({
           hideCursorInOverviewRuler: true,
           scrollBeyondLastLine: false,
           scrollbar: {
-            vertical: 'hidden',
+            vertical: 'auto',
             horizontal: 'auto',
             horizontalScrollbarSize: 7,
             useShadows: false,

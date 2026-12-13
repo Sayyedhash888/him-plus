@@ -36,6 +36,8 @@ import type {
   BackgroundProcessReadResult,
   PtyCreateResult,
   PtyDataEvent,
+  PtyRunResult,
+  CppRunResult,
   NotebookData,
   NotebookExecution,
   NotebookKernelOption,
@@ -370,6 +372,10 @@ const api: HimApi = {
       ipcRenderer.invoke('pty:create', cwd, cols, rows) as Promise<PtyCreateResult>,
     input: (id: string, data: string) =>
       ipcRenderer.invoke('pty:input', id, data) as Promise<void>,
+    runCommand: (id: string, command: string) =>
+      ipcRenderer.invoke('pty:runCommand', id, command) as Promise<PtyRunResult>,
+    interrupt: (id: string) =>
+      ipcRenderer.invoke('pty:interrupt', id) as Promise<boolean>,
     resize: (id: string, cols: number, rows: number) =>
       ipcRenderer.invoke('pty:resize', id, cols, rows) as Promise<void>,
     kill: (id: string) => ipcRenderer.invoke('pty:kill', id) as Promise<void>,
@@ -380,6 +386,10 @@ const api: HimApi = {
       ipcRenderer.on('pty:data', listener);
       return () => ipcRenderer.removeListener('pty:data', listener);
     },
+  },
+  cpp: {
+    prepareRun: (path: string) =>
+      ipcRenderer.invoke('cpp:prepareRun', path) as Promise<CppRunResult>,
   },
   nb: {
     open: (path: string) => ipcRenderer.invoke('nb:open', path) as Promise<NotebookData>,    save: (data: NotebookData) => ipcRenderer.invoke('nb:save', data) as Promise<void>,

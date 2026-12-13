@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   Archive,
+  ArrowDown,
   ArrowUpRight,
   Bookmark,
   Bot,
@@ -280,10 +281,7 @@ function AssistantMessage({
         )}
 
         {message.content ? (
-          <div className="relative">
-            <MarkdownView content={message.content} />
-            {message.streaming && <span className="stream-caret inline-block h-3" />}
-          </div>
+          <MarkdownView content={message.content} className={message.streaming ? 'stream-tail' : undefined} />
         ) : message.streaming ? (
           <div className="flex items-center gap-2 py-1 text-[10.5px] text-mist-faint">
             <Spinner size={11} className="text-accent" />
@@ -572,6 +570,8 @@ export function ChatTimeline({
   const scrollRef = useRef<HTMLDivElement>(null);
   const stickRef = useRef(true);
   const lastSession = useRef<string | null>(null);
+  const lastMessageId = useRef<string | null>(null);
+  const [showJump, setShowJump] = useState(false);
   const visibleMessages = (session?.messages || []).filter(
     (message) =>
       message.role === 'user' ||
@@ -582,14 +582,18 @@ export function ChatTimeline({
   useEffect(() => {
     const element = scrollRef.current;
     if (!element) return;
+    const newest = visibleMessages[visibleMessages.length - 1];
     if (lastSession.current !== (session?.id || null)) {
       lastSession.current = session?.id || null;
       stickRef.current = true;
-      element.scrollTop = element.scrollHeight;
-      return;
+    } else if (newest?.role === 'user' && newest.id !== lastMessageId.current) {
+      // Sending a message always brings the view back to the bottom.
+      stickRef.current = true;
     }
+    lastMessageId.current = newest?.id ?? null;
     if (stickRef.current) {
       element.scrollTop = element.scrollHeight;
+      setShowJump(false);
     }
   }, [session?.messages, session?.status, session?.id]);
 
@@ -603,8 +607,9 @@ export function ChatTimeline({
       className="thin-scrollbar relative min-h-0 flex-1 overflow-y-auto"
       onScroll={(event) => {
         const element = event.currentTarget;
-        stickRef.current =
-          element.scrollHeight - element.scrollTop - element.clientHeight < 100;
+        const atBottom = element.scrollHeight - element.scrollTop - element.clientHeight < 100;
+        stickRef.current = atBottom;
+        setShowJump(!atBottom);
       }}
     >
       <div className="mx-auto flex w-full max-w-[820px] flex-col gap-5 px-5 py-5">
@@ -635,6 +640,20 @@ export function ChatTimeline({
           </span>
         </div>
       </div>
+      {showJump && (
+        <div className="pointer-events-none sticky bottom-3 flex justify-center">
+          <button
+            onClick={() => {
+              const element = scrollRef.current;
+              if (element) element.scrollTop = element.scrollHeight;
+            }}
+            className="pointer-events-auto flex items-center gap-1 rounded-full border border-line-strong bg-ink-800 px-2.5 py-1 text-[9.5px] text-mist shadow-panel transition-colors hover:text-mist-bright"
+          >
+            <ArrowDown size={10} />
+            Jump to latest
+          </button>
+        </div>
+      )}
     </div>
   );
 }

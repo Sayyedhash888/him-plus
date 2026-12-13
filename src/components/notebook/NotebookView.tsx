@@ -129,7 +129,7 @@ function OutputView({
       <img
         src={`data:image/png;base64,${image.replace(/\s+/g, '')}`}
         alt="Cell output"
-        className="max-h-[420px] rounded border border-line/60 bg-white/95 p-1"
+        className="max-h-[420px] max-w-full rounded border border-line/60 bg-white/95 p-1"
       />
     );
   }
@@ -642,11 +642,11 @@ export function NotebookView({ tab }: { tab: EditorTab }) {
                 <span className="font-mono text-[8px] text-mist-ghost">
                   [{cell.executionCount ?? ' '}]
                 </span>
-                <span className="rounded border border-line px-1 py-px font-mono text-[7.5px] uppercase tracking-wide text-mist-ghost">
+                <span className="rounded border border-line px-1 py-px font-mono text-[8px] uppercase tracking-wide text-mist-ghost">
                   {cell.cellType}
                 </span>
                 {durations[cell.id] !== undefined && (
-                  <span className="font-mono text-[7.5px] text-mist-ghost">
+                  <span className="font-mono text-[8px] text-mist-ghost">
                     {(durations[cell.id] / 1000).toFixed(2)}s
                   </span>
                 )}

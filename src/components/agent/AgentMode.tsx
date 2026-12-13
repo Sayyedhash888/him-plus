@@ -28,6 +28,7 @@ import { CliAgentView } from './CliAgentView';
 import { SessionToolsDialog } from './SessionToolsDialog';
 import { PanelResizeHandle } from '../PanelResizeHandle';
 import { usePanelSize } from '../../lib/usePanelSize';
+import { useViewportSize } from '../../lib/hooks';
 import { IconButton, Spinner, StatusDot } from '../ui';
 
 function statusDisplay(status: AgentSession['status']): {
@@ -139,12 +140,12 @@ function AgentHeader({
               {session.title}
             </span>
             {session.backend === 'acp' && (
-              <span className="shrink-0 rounded border border-accent/20 bg-accent/[0.05] px-1 py-px font-mono text-[7px] uppercase tracking-wide text-accent-soft">
+              <span className="shrink-0 rounded border border-accent/20 bg-accent/[0.05] px-1 py-px font-mono text-[8px] uppercase tracking-wide text-accent-soft">
                 ACP
               </span>
             )}
             {session.backend === 'cli' && (
-              <span className="shrink-0 rounded border border-sand/20 bg-sand/[0.05] px-1 py-px font-mono text-[7px] uppercase tracking-wide text-sand-soft">
+              <span className="shrink-0 rounded border border-sand/20 bg-sand/[0.05] px-1 py-px font-mono text-[8px] uppercase tracking-wide text-sand-soft">
                 CLI
               </span>
             )}
@@ -192,7 +193,7 @@ function AgentHeader({
             {session.worktree ? <GitFork size={8} /> : <GitBranch size={8} />}
             <span className="truncate">{branch}</span>
             {session.worktree && (
-              <span className="rounded border border-mint/20 px-0.5 text-[7px] uppercase">
+              <span className="rounded border border-mint/20 px-0.5 text-[8px] uppercase">
                 wt
               </span>
             )}
@@ -260,11 +261,25 @@ export function AgentMode() {
     max: 860,
     side: 'right',
   });
+  const viewport = useViewportSize();
+  const inspectorVisible = Boolean(session && inspectorOpen && session.backend !== 'cli');
+  // Keep the chat column usable: both handles and a 360px chat have to fit
+  // before either panel may take more width.
+  const budget = Math.max(480, viewport.width - 8 - 360);
+  const sidebarSize = Math.min(sidebar.size, Math.max(220, budget - (inspectorVisible ? inspector.size : 0)));
+  const inspectorSize = Math.min(inspector.size, Math.max(340, budget - sidebar.size));
 
   return (
     <div className="flex h-full min-h-0 bg-ink-900">
-      <AgentSidebar width={sidebar.size} />
-      <PanelResizeHandle onStart={sidebar.startResize} onReset={sidebar.reset} />
+      <AgentSidebar width={sidebarSize} />
+      <PanelResizeHandle
+        onStart={sidebar.startResize}
+        onReset={sidebar.reset}
+        onNudge={sidebar.nudge}
+        value={sidebar.size}
+        min={sidebar.min}
+        max={sidebar.max}
+      />
       <section className="relative flex min-w-0 flex-1 flex-col">
         <AgentHeader
           session={session}
@@ -285,11 +300,18 @@ export function AgentMode() {
           </>
         )}
       </section>
-      {session && inspectorOpen && session.backend !== 'cli' && (
-        <PanelResizeHandle onStart={inspector.startResize} onReset={inspector.reset} />
+      {inspectorVisible && (
+        <PanelResizeHandle
+          onStart={inspector.startResize}
+          onReset={inspector.reset}
+          onNudge={inspector.nudge}
+          value={inspector.size}
+          min={inspector.min}
+          max={inspector.max}
+        />
       )}
-      {session && inspectorOpen && session.backend !== 'cli' && (
-        <AgentInspector session={session} width={inspector.size} />
+      {inspectorVisible && session && (
+        <AgentInspector session={session} width={inspectorSize} />
       )}
       <SessionToolsDialog
         open={toolsOpen && Boolean(session)}

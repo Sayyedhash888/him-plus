@@ -1,9 +1,17 @@
 import { ipcMain } from 'electron';
 import type { WebContents } from 'electron';
-import { spawnSync } from 'node:child_process';
+import { execFile, spawnSync } from 'node:child_process';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import type { PtyCreateResult, PtyDataEvent } from '../shared/types';
+import type { PtyCreateResult, PtyDataEvent, PtyRunResult } from '../shared/types';
+import {
+  appendOutputTail,
+  isAtShellPrompt,
+  parseChildPidList,
+  prepareAndRunPtyCommand,
+  updateInputTracking,
+  type PtyRunState,
+} from './ptyRunner';
 
 /**
  * Real PTY terminals backed by @homebridge/node-pty-prebuilt-multiarch.
@@ -13,15 +21,19 @@ import type { PtyCreateResult, PtyDataEvent } from '../shared/types';
  * time), so Electron main must keep the import external to esbuild.
  */
 
-interface PtySession {
+interface PtySession extends PtyRunState {
   id: string;
   pty: PtyLike;
   cwd: string;
   shell: string;
   sender: WebContents;
+  readyWaiters: Array<() => void>;
+  readyTimer?: ReturnType<typeof setTimeout>;
+  runLock: Promise<void>;
 }
 
 interface PtyLike {
+  readonly pid?: number;
   onData(listener: (chunk: string) => void): { dispose(): void };
   onExit(listener: (event: { exitCode: number }) => void): { dispose(): void };
   write(data: string): void;
@@ -103,6 +115,90 @@ function sendData(session: PtySession, chunk: string): void {
   session.sender.send('pty:data', { id: session.id, chunk } satisfies PtyDataEvent);
 }
 
+function markReady(session: PtySession): void {
+  if (session.ready) return;
+  session.ready = true;
+  if (session.readyTimer) {
+    clearTimeout(session.readyTimer);
+    session.readyTimer = undefined;
+  }
+  const waiters = session.readyWaiters.splice(0);
+  for (const resolve of waiters) resolve();
+}
+
+function waitUntilReady(session: PtySession): Promise<void> {
+  if (session.ready) return Promise.resolve();
+  return new Promise((resolve) => {
+    session.readyWaiters.push(resolve);
+  });
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function getChildPids(parentPid: number): Promise<number[]> {
+  if (!Number.isInteger(parentPid) || parentPid <= 0) return Promise.resolve([]);
+  return new Promise((resolve) => {
+    if (process.platform === 'win32') {
+      execFile(
+        'powershell.exe',
+        [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          `Get-CimInstance Win32_Process -Filter "ParentProcessId=${parentPid}" | ForEach-Object { $_.ProcessId }`,
+        ],
+        { windowsHide: true, timeout: 2500 },
+        (error, stdout) => {
+          if (error) {
+            resolve([]);
+            return;
+          }
+          resolve(parseChildPidList(stdout, parentPid));
+        },
+      );
+      return;
+    }
+    execFile('pgrep', ['-P', String(parentPid)], { timeout: 2000 }, (error, stdout) => {
+      if (error) {
+        resolve([]);
+        return;
+      }
+      resolve(parseChildPidList(stdout, parentPid));
+    });
+  });
+}
+
+function killChildTree(pid: number): Promise<void> {
+  if (!Number.isInteger(pid) || pid <= 0) return Promise.resolve();
+  return new Promise((resolve) => {
+    if (process.platform === 'win32') {
+      execFile(
+        'taskkill',
+        ['/pid', String(pid), '/t', '/f'],
+        { windowsHide: true, timeout: 3000 },
+        () => resolve(),
+      );
+      return;
+    }
+    try {
+      process.kill(pid, 'SIGTERM');
+    } catch {
+      resolve();
+      return;
+    }
+    setTimeout(() => {
+      try {
+        process.kill(pid, 'SIGKILL');
+      } catch {
+        // already exited
+      }
+      resolve();
+    }, 150);
+  });
+}
+
 export function createPty(
   sender: WebContents,
   cwd: string,
@@ -125,10 +221,42 @@ export function createPty(
     },
     useConpty: process.platform === 'win32',
   });
-  const session: PtySession = { id, pty: child, cwd: resolved, shell: shell.label, sender };
+  const session: PtySession = {
+    id,
+    pty: child,
+    cwd: resolved,
+    shell: shell.label,
+    sender,
+    pid: child.pid,
+    ready: false,
+    readyWaiters: [],
+    lastDataAt: Date.now(),
+    outputTail: '',
+    hasUncommittedInput: false,
+    commandInFlight: false,
+    runLock: Promise.resolve(),
+  };
+  session.readyTimer = setTimeout(() => markReady(session), 1600);
   sessions.set(id, session);
-  child.onData((chunk) => sendData(session, chunk));
+  child.onData((chunk) => {
+    session.pid = child.pid ?? session.pid;
+    session.lastDataAt = Date.now();
+    session.outputTail = appendOutputTail(session.outputTail, chunk);
+    if (!session.ready) {
+      if (isAtShellPrompt(session.outputTail, session.shell)) {
+        markReady(session);
+      } else {
+        // If the shell uses a customized prompt, mark ready shortly after initial output.
+        if (session.readyTimer) clearTimeout(session.readyTimer);
+        session.readyTimer = setTimeout(() => markReady(session), 300);
+      }
+    } else if (isAtShellPrompt(session.outputTail, session.shell)) {
+      session.commandInFlight = false;
+    }
+    sendData(session, chunk);
+  });
   child.onExit(({ exitCode }) => {
+    markReady(session);
     sendData(session, `\r\n\x1b[38;2;120;130;150m[process exited with code ${exitCode}]\x1b[0m\r\n`);
     sessions.delete(id);
   });
@@ -138,7 +266,66 @@ export function createPty(
 
 export function writePty(id: string, data: string): void {
   if (typeof data !== 'string' || !data) return;
-  sessions.get(id)?.pty.write(data);
+  const session = sessions.get(id);
+  if (!session) return;
+  updateInputTracking(session, data);
+  session.pty.write(data);
+}
+
+export function interruptPty(id: string): Promise<boolean> {
+  const session = sessions.get(id);
+  if (!session) return Promise.resolve(false);
+  const task = async (): Promise<boolean> => {
+    const pid = session.pty.pid ?? session.pid;
+    const childPids = pid ? await getChildPids(pid) : [];
+    if (childPids.length > 0) {
+      await Promise.all(childPids.map((cpid) => killChildTree(cpid)));
+      session.commandInFlight = false;
+      session.hasUncommittedInput = false;
+      return true;
+    }
+    session.pty.write('\x03');
+    session.commandInFlight = false;
+    session.hasUncommittedInput = false;
+    return false;
+  };
+  const next = session.runLock.then(task, task);
+  session.runLock = next.then(
+    () => undefined,
+    () => undefined,
+  );
+  return next;
+}
+
+export function runPtyCommand(id: string, command: string): Promise<PtyRunResult> {
+  const session = sessions.get(id);
+  if (!session || typeof command !== 'string' || !command.trim()) {
+    return Promise.resolve({ ok: false, interrupted: false });
+  }
+  const task = async (): Promise<PtyRunResult> => {
+    if (!sessions.has(id)) return { ok: false, interrupted: false };
+    session.pid = session.pty.pid ?? session.pid;
+    return prepareAndRunPtyCommand(
+      session,
+      {
+        platform: process.platform,
+        getPid: () => session.pty.pid || session.pid,
+        waitUntilReady: () => waitUntilReady(session),
+        getChildPids,
+        killChildTree,
+        write: (data) => session.pty.write(data),
+        sleep,
+        now: () => Date.now(),
+      },
+      command,
+    );
+  };
+  const next = session.runLock.then(task, task);
+  session.runLock = next.then(
+    () => undefined,
+    () => undefined,
+  );
+  return next;
 }
 
 export function resizePty(id: string, cols: number, rows: number): void {
@@ -162,6 +349,7 @@ export function killPty(id: string): void {
 export function disposePty(id: string): void {
   const session = sessions.get(id);
   if (!session) return;
+  markReady(session);
   sessions.delete(id);
   try {
     session.pty.kill();
@@ -183,6 +371,10 @@ export function registerPtyIpc(): void {
     }
   });
   ipcMain.handle('pty:input', (_event, id: string, data: string) => writePty(id, data));
+  ipcMain.handle('pty:runCommand', (_event, id: string, command: string) =>
+    runPtyCommand(id, command),
+  );
+  ipcMain.handle('pty:interrupt', (_event, id: string) => interruptPty(id));
   ipcMain.handle('pty:resize', (_event, id: string, cols: number, rows: number) =>
     resizePty(id, cols, rows),
   );

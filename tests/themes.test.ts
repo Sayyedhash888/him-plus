@@ -103,6 +103,62 @@ test('body text stays readable on every theme background', () => {
   }
 });
 
+test('every ink step clears its contrast floor on the raised surface', () => {
+  const floors: Array<[keyof typeof THEMES[0]['colors'], number]> = [
+    ['mistBright', 4.5],
+    ['mist', 4.5],
+    ['mistDim', 4.5],
+    ['mistFaint', 3],
+    ['mistGhost', 2],
+  ];
+  for (const theme of THEMES) {
+    for (const [key, floor] of floors) {
+      for (const surface of ['ink900', 'ink800'] as const) {
+        const value = contrast(theme.colors[key], theme.colors[surface]);
+        assert.ok(
+          value >= floor,
+          `${theme.id}: ${key} on ${surface} is ${value.toFixed(2)}:1, needs ${floor}:1`,
+        );
+      }
+    }
+  }
+});
+
+test('status colours stay readable as text and on their own chips', () => {
+  const names = ['accent', 'mint', 'coral', 'sand', 'azure'] as const;
+  for (const theme of THEMES) {
+    for (const name of names) {
+      const color = theme.colors[name];
+      for (const surface of ['ink900', 'ink850', 'ink800'] as const) {
+        const value = contrast(color, theme.colors[surface]);
+        assert.ok(
+          value >= 4.5,
+          `${theme.id}: ${name} on ${surface} is ${value.toFixed(2)}:1, needs 4.5:1`,
+        );
+      }
+      // Chip tints are capped by how visible they stay against the panel, so
+      // text on its own chip lands just under the 4.5:1 body bar.
+      const onChip = contrast(color, theme.colors[`${name}Deep`]);
+      assert.ok(
+        onChip >= 4.2,
+        `${theme.id}: ${name} on ${name}Deep is ${onChip.toFixed(2)}:1, needs 4.2:1`,
+      );
+    }
+  }
+});
+
+test('editor syntax stays readable on the editor background', () => {
+  for (const theme of THEMES) {
+    for (const [key, value] of Object.entries(theme.editor.syntax)) {
+      const ratio = contrast(value, theme.editor.background);
+      assert.ok(
+        ratio >= 3,
+        `${theme.id}: syntax.${key} on editor background is ${ratio.toFixed(2)}:1, needs 3:1`,
+      );
+    }
+  }
+});
+
 test('both light and dark themes are well represented', () => {
   const light = THEMES.filter((theme) => theme.mode === 'light').length;
   const dark = THEMES.filter((theme) => theme.mode === 'dark').length;

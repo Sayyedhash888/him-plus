@@ -4,22 +4,44 @@ import { cn } from '../lib/utils';
 export function PanelResizeHandle({
   onStart,
   onReset,
+  onNudge,
+  value,
+  min,
+  max,
   className,
 }: {
-  onStart(event: React.MouseEvent): void;
+  onStart(event: React.PointerEvent): void;
   onReset(): void;
+  onNudge(delta: number): void;
+  value?: number;
+  min?: number;
+  max?: number;
   className?: string;
 }) {
   return (
     <div
       role="separator"
       aria-orientation="vertical"
-      aria-label="Drag to resize panel"
-      title="Drag to resize · double-click to reset"
-      onMouseDown={onStart}
+      aria-label="Resize panel"
+      aria-valuenow={value}
+      aria-valuemin={min}
+      aria-valuemax={max}
+      tabIndex={0}
+      title="Drag to resize · double-click to reset · arrow keys to adjust"
+      onPointerDown={onStart}
       onDoubleClick={onReset}
+      onKeyDown={(event) => {
+        if (event.key === 'ArrowLeft') {
+          event.preventDefault();
+          onNudge(-16);
+        } else if (event.key === 'ArrowRight') {
+          event.preventDefault();
+          onNudge(16);
+        }
+      }}
       className={cn(
-        'group relative z-20 -mx-px w-1 shrink-0 cursor-col-resize bg-transparent transition-colors hover:bg-accent/25 active:bg-accent/40',
+        // The visible line stays 4px; the pseudo-element widens the grab area.
+        "group relative z-20 -mx-px w-1 shrink-0 cursor-col-resize bg-transparent transition-colors hover:bg-accent/25 active:bg-accent/40 before:absolute before:inset-y-0 before:left-[-6px] before:right-[-6px] before:content-['']",
         className,
       )}
     >

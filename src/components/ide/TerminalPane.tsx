@@ -42,11 +42,21 @@ export function TerminalPane({
   const termRef = useRef<XTerm | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
   const ptyIdRef = useRef<string | null>(null);
+  const bootPromiseRef = useRef<Promise<string | null> | null>(null);
   const recentOutputRef = useRef('');
-  const runCommandRef = useRef<((command: string) => boolean) | null>(null);
+  const runCommandRef = useRef<((command: string) => Promise<boolean>) | null>(null);
   const consumedRef = useRef(onCommandConsumed);
   consumedRef.current = onCommandConsumed;
   const setLastTerminal = useEditorStore((state) => state.setLastTerminal);
+
+  const focusTerminal = () => {
+    try {
+      fitRef.current?.fit();
+    } catch {
+      // ignore transient layout errors
+    }
+    termRef.current?.focus();
+  };
 
   useEffect(() => {
     const next = xtermTheme(appTheme) as ITheme;
@@ -99,7 +109,7 @@ export function TerminalPane({
       term.write(event.chunk);
     });
 
-    const boot = async () => {
+    const boot = async (): Promise<string | null> => {
       try {
         const created = await him.pty.create(
           terminal.cwd,
@@ -108,18 +118,20 @@ export function TerminalPane({
         );
         if (disposed) {
           void him.pty.dispose(created.id).catch(() => undefined);
-          return;
+          return null;
         }
         ptyIdRef.current = created.id;
         void him.pty.resize(created.id, term.cols, term.rows).catch(() => undefined);
         term.focus();
+        return created.id;
       } catch (error) {
         const message = cleanErrorMessage(error);
         term.writeln(`\x1b[38;2;242;112;112mHIM+ could not start a terminal: ${message}\x1b[0m`);
         toast('error', message, 'Terminal failed');
+        return null;
       }
     };
-    void boot();
+    bootPromiseRef.current = boot();
 
     const observer = new ResizeObserver(() => {
       requestAnimationFrame(() => {
@@ -132,22 +144,27 @@ export function TerminalPane({
     });
     observer.observe(container);
 
-    runCommandRef.current = (command: string) => {
-      const id = ptyIdRef.current;
-      if (!id) return false;
-      void him.pty.input(id, `${command}\r`).catch(() => undefined);
+    runCommandRef.current = async (command: string) => {
+      focusTerminal();
+      const id = ptyIdRef.current || (await bootPromiseRef.current);
+      if (disposed || !id) return false;
+      const result = await him.pty.runCommand(id, command);
+      if (disposed || !result.ok) return false;
       setLastTerminal({
         command,
         cwd: terminal.cwd,
         output: recentOutputRef.current.slice(-MAX_REMEMBERED_OUTPUT),
         code: null,
       });
+      requestAnimationFrame(() => focusTerminal());
+      window.setTimeout(() => focusTerminal(), 60);
       return true;
     };
 
     return () => {
       disposed = true;
       runCommandRef.current = null;
+      bootPromiseRef.current = null;
       const id = ptyIdRef.current;
       ptyIdRef.current = null;
       dataDisposable.dispose();
@@ -163,13 +180,24 @@ export function TerminalPane({
 
   useEffect(() => {
     if (!commandRequest || !isVisible) return;
+    const { id, command } = commandRequest;
+    focusTerminal();
     const timer = window.setTimeout(() => {
-      const ran = runCommandRef.current?.(commandRequest.command);
-      if (!ran) {
-        toast('info', 'Terminal is still starting up. Try again in a moment.', 'Terminal');
-      }
-      consumedRef.current(commandRequest.id);
-    }, 90);
+      consumedRef.current(id);
+      focusTerminal();
+      void (async () => {
+        const runner = runCommandRef.current;
+        if (!runner) return;
+        try {
+          const ran = await runner(command);
+          if (!ran) {
+            toast('info', 'Terminal is still starting up. Try again in a moment.', 'Terminal');
+          }
+        } catch (error) {
+          toast('error', cleanErrorMessage(error), 'Could not run command');
+        }
+      })();
+    }, 25);
     return () => window.clearTimeout(timer);
   }, [commandRequest?.id, isVisible]);
 

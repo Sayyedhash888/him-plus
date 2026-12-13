@@ -107,8 +107,8 @@ function codeBlockHtml(language: string, code: string): string {
     `<div class="codeblock" data-lang="${escapeHtml(lang)}">` +
     `<div class="codeblock-head"><span class="codeblock-lang">${escapeHtml(label)}</span>` +
     `<span class="codeblock-actions">` +
-    `<button class="codeblock-btn" data-action="copy-code" title="Copy code">Copy</button>` +
-    `<button class="codeblock-btn" data-action="insert-code" title="Insert at the cursor">Insert</button>` +
+    `<button class="codeblock-btn" data-action="copy-code" title="Copy code" aria-label="Copy code"><i class="codicon codicon-copy" aria-hidden="true"></i></button>` +
+    `<button class="codeblock-btn" data-action="insert-code" title="Insert at the cursor" aria-label="Insert at the cursor"><i class="codicon codicon-insert" aria-hidden="true"></i></button>` +
     `</span></div>` +
     `<pre><code>${escapeHtml(code)}</code></pre></div>`
   );

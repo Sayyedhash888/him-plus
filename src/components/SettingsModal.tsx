@@ -384,7 +384,6 @@ function ModelSelectCard({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         className="him-input mt-3.5 h-8 font-mono text-[10.5px]"
-        style={{ colorScheme: 'dark' }}
         disabled={options.length === 0}
       >
         <option value="">Automatic — first enabled model</option>
@@ -867,7 +866,13 @@ export function SettingsModal() {
 
   return (
     <>
-      <Modal open={open} onClose={() => setSettingsOpen(false)} wide className="max-w-[1000px]">
+      <Modal
+        open={open}
+        onClose={() => setSettingsOpen(false)}
+        labelledBy="settings-title"
+        wide
+        className="max-w-[1000px]"
+      >
         <div className="flex h-full min-h-0">
           <aside className="flex w-[228px] shrink-0 flex-col border-r border-line bg-ink-850/60">
             <div className="px-4 pb-3 pt-4">
@@ -1292,7 +1297,7 @@ export function SettingsModal() {
                                 <span className="h-1 w-1 rounded-full bg-mint glow-mint" />
                               )}
                               {model.source === 'manual' && (
-                                <span className="rounded border border-line px-1 py-px text-[7.5px] uppercase tracking-[0.1em] text-mist-ghost">
+                                <span className="rounded border border-line px-1 py-px text-[8px] uppercase tracking-[0.1em] text-mist-ghost">
                                   manual
                                 </span>
                               )}
@@ -1456,7 +1461,6 @@ export function SettingsModal() {
                         }
                         onChange={(event) => handleFimModel(event.target.value)}
                         className="him-input h-8 font-mono text-[10px]"
-                        style={{ colorScheme: 'dark' }}
                         disabled={fimOptions.length === 0}
                       >
                         <option value="">Automatic — fast default</option>
@@ -1513,7 +1517,7 @@ export function SettingsModal() {
                           <span className="text-[9px] font-semibold uppercase tracking-[0.13em] text-mist-faint">
                             GitHub Copilot · inline completions
                           </span>
-                          <span className="rounded border border-line px-1 text-[7.5px] uppercase tracking-[0.08em] text-mist-ghost">
+                          <span className="rounded border border-line px-1 text-[8px] uppercase tracking-[0.08em] text-mist-ghost">
                             language server
                           </span>
                         </div>
@@ -1708,12 +1712,12 @@ export function SettingsModal() {
                                   {entry.name}
                                 </span>
                                 {entry.capabilities.images && (
-                                  <span className="rounded border border-line px-1 text-[7px] uppercase text-mist-ghost">
+                                  <span className="rounded border border-line px-1 text-[8px] uppercase text-mist-ghost">
                                     images
                                   </span>
                                 )}
                                 {entry.capabilities.terminal && (
-                                  <span className="rounded border border-line px-1 text-[7px] uppercase text-mist-ghost">
+                                  <span className="rounded border border-line px-1 text-[8px] uppercase text-mist-ghost">
                                     terminal
                                   </span>
                                 )}
@@ -1887,7 +1891,7 @@ export function SettingsModal() {
                             className="min-w-0 flex-1 border-0 bg-transparent p-0 text-[10.5px] font-medium text-mist-bright outline-none"
                             placeholder="CLI agent name"
                           />
-                          <span className="rounded border border-sand/20 bg-sand/[0.05] px-1 py-px font-mono text-[7px] uppercase tracking-wide text-sand-soft">
+                          <span className="rounded border border-sand/20 bg-sand/[0.05] px-1 py-px font-mono text-[8px] uppercase tracking-wide text-sand-soft">
                             CLI
                           </span>
                           <Toggle
@@ -2028,7 +2032,7 @@ export function SettingsModal() {
                             {theme.name}
                           </span>
                           {theme.tag && (
-                            <span className="rounded border border-line px-1 text-[7px] uppercase tracking-[0.1em] text-mist-faint">
+                            <span className="rounded border border-line px-1 text-[8px] uppercase tracking-[0.1em] text-mist-faint">
                               {theme.tag}
                             </span>
                           )}
@@ -2236,7 +2240,7 @@ export function SettingsModal() {
                 <BrandBanner className="w-full max-w-[380px] rounded-xl border border-line shadow-inset" />
                 <div className="mt-3 flex items-center gap-2 text-[9.5px] text-mist-faint">
                   <span className="font-mono text-[9px] text-mist-faint">
-                    Version {appInfo?.version || '0.1.0'}
+                    Version {appInfo?.version || '0.2.0'}
                     {appInfo ? (appInfo.packaged ? ' · packaged' : ' · dev') : ''}
                   </span>
                   <span className="text-line">·</span>

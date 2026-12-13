@@ -27,15 +27,25 @@ export function PermissionSelect({
 }) {
   const setPermission = useSessionStore((state) => state.setPermission);
   const [open, setOpen] = useState(false);
+  const [menuWidth, setMenuWidth] = useState(300);
   const ref = useRef<HTMLDivElement>(null);
   useClickOutside(ref, () => setOpen(false), open);
+  const toggle = () => {
+    if (!open) {
+      // The composer can sit in a 280px panel or against the window edge, so
+      // the menu shrinks instead of running off the right side.
+      const left = ref.current?.getBoundingClientRect().left ?? 0;
+      setMenuWidth(Math.max(220, Math.min(300, window.innerWidth - left - 12)));
+    }
+    setOpen((value) => !value);
+  };
   const Icon = permissionIcons[session.permission];
   const meta = permissionMeta[session.permission];
 
   return (
     <div ref={ref} className="relative">
       <button
-        onClick={() => setOpen((value) => !value)}
+        onClick={toggle}
         className={cn(
           'flex items-center gap-1.5 rounded-md border border-line bg-ink-850/80 text-[10.5px] transition-colors hover:border-line-strong hover:bg-ink-800',
           compact ? 'h-6 px-1.5' : 'h-6 px-2',
@@ -57,7 +67,10 @@ export function PermissionSelect({
             onMouseDown={() => setOpen(false)}
             aria-hidden
           />
-          <div className="absolute bottom-full left-0 z-[90] mb-1.5 w-[300px] animate-slide-up overflow-hidden rounded-lg border border-line-strong bg-ink-800 shadow-panel">
+          <div
+            style={{ width: menuWidth }}
+            className="absolute bottom-full left-0 z-[90] mb-1.5 animate-slide-up overflow-hidden rounded-lg border border-line-strong bg-ink-800 shadow-panel"
+          >
             <div className="flex items-center justify-between border-b border-line px-3 py-2">
               <span className="text-[9px] font-semibold uppercase tracking-[0.14em] text-mist-faint">
                 Execution mode
@@ -89,7 +102,7 @@ export function PermissionSelect({
                           {permissionMeta[mode].label}
                         </span>
                         {mode === 'review' && (
-                          <span className="rounded border border-accent/20 bg-accent/[0.06] px-1 py-px text-[7.5px] uppercase tracking-[0.1em] text-accent">
+                          <span className="rounded border border-accent/20 bg-accent/[0.06] px-1 py-px text-[8px] uppercase tracking-[0.1em] text-accent">
                             default
                           </span>
                         )}

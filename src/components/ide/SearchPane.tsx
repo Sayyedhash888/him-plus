@@ -275,6 +275,10 @@ export function SearchPane() {
               Searched {result.filesScanned} files in {result.elapsedMs}ms.
             </p>
           </div>
+        ) : !result ? (
+          <div className="flex items-center gap-2 px-4 py-6 text-[9.5px] text-mist-faint">
+            <Spinner size={10} /> Searching…
+          </div>
         ) : (
           <div className="py-1">
             {groups.map(([filePath, matches]) => {

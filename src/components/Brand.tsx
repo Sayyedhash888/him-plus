@@ -44,7 +44,7 @@ export function BrandWordmark({
         HIM<span className="font-black text-mist-faint">+</span>
       </span>
       {tagline && (
-        <span className="mt-1 font-mono text-[7.5px] font-semibold uppercase leading-none tracking-[0.22em] text-mist-faint">
+        <span className="mt-1 font-mono text-[8px] font-semibold uppercase leading-none tracking-[0.22em] text-mist-faint">
           Integrated development environment
         </span>
       )}

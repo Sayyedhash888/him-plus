@@ -33,7 +33,7 @@ interface EditorStore {
   sidebarOpen: boolean;
   aiPanelOpen: boolean;
   bottomOpen: boolean;
-  bottomTab: 'terminal' | 'problems';
+  bottomTab: 'terminal' | 'output' | 'problems';
   bottomHeight: number;
   lastTerminal: { command: string; cwd: string; output: string; code: number | null } | null;
   terminalCommandRequest: TerminalCommandRequest | null;
@@ -59,7 +59,7 @@ interface EditorStore {
   toggleAiPanel(): void;
   setAiPanelOpen(open: boolean): void;
   setBottomOpen(open: boolean): void;
-  setBottomTab(tab: 'terminal' | 'problems'): void;
+  setBottomTab(tab: 'terminal' | 'output' | 'problems'): void;
   setBottomHeight(height: number): void;
   setLastTerminal(value: { command: string; cwd: string; output: string; code: number | null } | null): void;
   requestTerminalCommand(command: string, options?: { newTerminal?: boolean }): void;

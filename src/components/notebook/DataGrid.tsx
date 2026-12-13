@@ -611,10 +611,10 @@ export function DataGrid({
       )}
 
       <div className="thin-scrollbar min-h-0 flex-1 overflow-auto">
-        <table className="w-full border-collapse font-mono text-[9.5px]">
-          <thead className="sticky top-0 z-10 bg-ink-850">
+        <table className="w-full border-separate border-spacing-0 font-mono text-[9.5px]">
+          <thead className="sticky top-0 z-20 bg-ink-850">
             <tr>
-              <th className="sticky left-0 z-20 border-b border-r border-line bg-ink-850 px-2 py-1 text-left text-[8px] font-medium text-mist-ghost">
+              <th className="sticky left-0 z-30 border-b border-r border-line bg-ink-850 px-2 py-1 text-left text-[8px] font-medium text-mist-ghost">
                 #
               </th>
               {preview.columns.map((name, index) => (
@@ -643,7 +643,7 @@ export function DataGrid({
                     ) : (
                       <ArrowDownUp size={7} className="text-mist-ghost/60" />
                     )}
-                    <span className="text-[7.5px] uppercase tracking-wide text-mist-ghost">
+                    <span className="text-[8px] uppercase tracking-wide text-mist-ghost">
                       {frame.columns.find((column) => column.name === name)?.dtype || ''}
                     </span>
                   </button>
@@ -759,7 +759,7 @@ export function DataGrid({
                     <span className="min-w-0 truncate font-mono text-[9.5px] text-mist-bright">
                       {column.name}
                     </span>
-                    <span className="rounded border border-line px-1 font-mono text-[7px] uppercase text-mist-ghost">
+                    <span className="rounded border border-line px-1 font-mono text-[8px] uppercase text-mist-ghost">
                       {column.kind}
                     </span>
                   </div>
@@ -792,7 +792,7 @@ export function DataGrid({
                       {column.top.slice(0, 5).map((item) => (
                         <span
                           key={item.value}
-                          className="rounded bg-ink-850 px-1 py-px font-mono text-[7.5px] text-mist-faint"
+                          className="rounded bg-ink-850 px-1 py-px font-mono text-[8px] text-mist-faint"
                           title={`${item.count} rows`}
                         >
                           {item.value}: {item.count}

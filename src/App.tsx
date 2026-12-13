@@ -89,7 +89,7 @@ function BootSplash() {
       </div>
       <div className="relative flex items-center justify-between px-4 pb-3 font-mono text-[8px] uppercase tracking-[0.18em] text-mist-ghost">
         <span>Local · BYOK</span>
-        <span>v0.1.0</span>
+        <span>v0.2.0</span>
       </div>
     </div>
   );
@@ -211,7 +211,11 @@ export default function App() {
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
       const mod = event.ctrlKey || event.metaKey;
-      if (useCoreStore.getState().mode === 'ide') {
+      // A focused terminal owns the F-keys and Ctrl+J: they are keystrokes for
+      // the program running inside it (Ctrl+J is a newline).
+      const target = event.target as HTMLElement | null;
+      const inTerminal = Boolean(target?.closest?.('.xterm'));
+      if (useCoreStore.getState().mode === 'ide' && !inTerminal) {
         if (event.key === 'F5') {
           event.preventDefault();
           event.stopPropagation();
@@ -277,7 +281,7 @@ export default function App() {
         return;
       }
       if (mod && !event.shiftKey && event.key.toLowerCase() === 'j') {
-        if (useCoreStore.getState().mode === 'ide') {
+        if (useCoreStore.getState().mode === 'ide' && !inTerminal) {
           event.preventDefault();
           event.stopPropagation();
           const editor = useEditorStore.getState();
@@ -297,7 +301,9 @@ export default function App() {
     <AppErrorBoundary>
       <div className="flex h-full min-h-0 flex-col overflow-hidden bg-ink-900 text-mist-bright">
         <TopBar />
-        <main className="relative min-h-0 flex-1 overflow-hidden">
+        {/* z-0 keeps Monaco's fixed overflow widgets (z 2575+) inside the main
+            layer, so a suggest or hover menu cannot paint over the modals. */}
+        <main className="relative z-0 min-h-0 flex-1 overflow-hidden">
           <div className={mode === 'agent' ? 'h-full' : 'hidden'} aria-hidden={mode !== 'agent'}>
             <AgentMode />
           </div>
@@ -309,7 +315,7 @@ export default function App() {
         <SettingsModal />
         <QuickOpen />
         {droppingFiles && (
-          <div className="pointer-events-none fixed inset-0 z-[200] flex items-center justify-center bg-ink-950/40 backdrop-blur-[1px]">
+          <div className="pointer-events-none fixed inset-0 z-[200] flex items-center justify-center scrim backdrop-blur-[1px]">
             <div className="flex items-center gap-2.5 rounded-xl border-2 border-dashed border-accent/40 bg-ink-850/95 px-6 py-4 shadow-panel">
               <ImagePlus size={18} className="text-accent" />
               <div className="text-left">

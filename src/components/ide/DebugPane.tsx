@@ -90,7 +90,7 @@ function ScopeSection({
       >
         {open ? <ChevronDown size={8} /> : <ChevronRight size={8} />}
         <span className="font-medium">{scope.name}</span>
-        {scope.expensive && <span className="ml-auto text-[7.5px] text-mist-ghost">expensive</span>}
+        {scope.expensive && <span className="ml-auto text-[8px] text-mist-ghost">expensive</span>}
       </button>
       {open && (
         <div className="py-0.5">
@@ -163,7 +163,7 @@ export function DebugPane() {
         </span>
       </div>
 
-      <div className="flex shrink-0 items-center gap-1 border-b border-line px-1.5 py-1.5">
+      <div className="flex shrink-0 flex-wrap items-center gap-1 border-b border-line px-1.5 py-1.5">
         {!running ? (
           <Button
             size="xs"

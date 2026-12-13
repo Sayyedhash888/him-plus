@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ChevronDown,
   Plus,
+  ScrollText,
   SquareTerminal,
   Terminal,
   X,
@@ -10,11 +11,14 @@ import {
 import type { TerminalTabInfo } from '../../types';
 import { him, cleanErrorMessage } from '../../lib/bridge';
 import { cn } from '../../lib/utils';
+import { useViewportSize } from '../../lib/hooks';
 import { useCoreStore } from '../../store/core';
 import { useEditorStore } from '../../store/editor';
+import { useOutputStore } from '../../store/output';
 import { toast } from '../../store/toast';
 import { askAgentToFix, openWorkspace } from '../../lib/actions';
 import { Button, IconButton } from '../ui';
+import { OutputPane } from './OutputPane';
 import { ProblemsPane } from './ProblemsPane';
 import { TerminalPane, type TerminalFailure } from './TerminalPane';
 
@@ -34,6 +38,10 @@ export function BottomDock({ active }: { active: boolean }) {
   const problems = useEditorStore((state) => state.problems);
   const terminalCommandRequest = useEditorStore((state) => state.terminalCommandRequest);
   const clearTerminalCommand = useEditorStore((state) => state.clearTerminalCommand);
+  const runningOutputId = useOutputStore((state) => state.runningRunId);
+  const viewport = useViewportSize();
+  // Top bar, status bar, tab strip, breadcrumb and a 160px editor have to fit.
+  const maxHeight = Math.max(170, viewport.height - 287);
   const [terminals, setTerminals] = useState<TerminalTabInfo[]>([]);
   const [activeTerminalId, setActiveTerminalId] = useState<string | null>(null);
   const [pendingCommand, setPendingCommand] = useState<{
@@ -55,6 +63,9 @@ export function BottomDock({ active }: { active: boolean }) {
     creatingRef.current = true;
     try {
       const created = await him.pty.create(workspace);
+      // TerminalPane owns the live PTY; this probe only reports the shell and
+      // cwd, so it is torn down before it can linger as an orphan shell.
+      void him.pty.dispose(created.id).catch(() => undefined);
       const info: TerminalTabInfo = {
         id: created.id,
         cwd: created.cwd,
@@ -120,10 +131,7 @@ export function BottomDock({ active }: { active: boolean }) {
     const handleMove = (event: MouseEvent) => {
       if (!dragRef.current) return;
       const delta = dragRef.current.startY - event.clientY;
-      const next = Math.max(
-        170,
-        Math.min(window.innerHeight * 0.68, dragRef.current.startHeight + delta),
-      );
+      const next = Math.max(170, Math.min(maxHeight, dragRef.current.startHeight + delta));
       setBottomHeight(next);
     };
     const handleUp = () => {
@@ -137,7 +145,7 @@ export function BottomDock({ active }: { active: boolean }) {
       window.removeEventListener('mousemove', handleMove);
       window.removeEventListener('mouseup', handleUp);
     };
-  }, [bottomOpen, active, setBottomHeight]);
+  }, [bottomOpen, active, setBottomHeight, maxHeight]);
 
   useEffect(() => {
     return () => {
@@ -176,7 +184,7 @@ export function BottomDock({ active }: { active: boolean }) {
   };
 
   const errorCount = problems.filter((problem) => problem.severity === 1).length;
-  const height = Math.max(170, Math.min(window.innerHeight * 0.68, bottomHeight));
+  const height = Math.max(170, Math.min(maxHeight, bottomHeight));
 
   return (
     <section
@@ -211,6 +219,24 @@ export function BottomDock({ active }: { active: boolean }) {
           <Terminal size={11} className={bottomTab === 'terminal' ? 'text-accent' : ''} />
           Terminal
           {bottomTab === 'terminal' && (
+            <span className="absolute inset-x-2 bottom-0 h-px bg-accent/60" />
+          )}
+        </button>
+        <button
+          onClick={() => setBottomTab('output')}
+          className={cn(
+            'relative flex h-full items-center gap-1.5 px-3 text-[9.5px] transition-colors',
+            bottomTab === 'output'
+              ? 'text-mist-bright'
+              : 'text-mist-faint hover:text-mist',
+          )}
+        >
+          <ScrollText size={10.5} className={bottomTab === 'output' ? 'text-accent' : ''} />
+          Output
+          {runningOutputId && (
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-mint" />
+          )}
+          {bottomTab === 'output' && (
             <span className="absolute inset-x-2 bottom-0 h-px bg-accent/60" />
           )}
         </button>
@@ -287,7 +313,7 @@ export function BottomDock({ active }: { active: boolean }) {
             </div>
           </>
         )}
-        {bottomTab === 'problems' && <div className="flex-1" />}
+        {bottomTab !== 'terminal' && <div className="flex-1" />}
         <div className="flex shrink-0 items-center px-1">
           <IconButton
             label="Collapse panel"
@@ -300,7 +326,25 @@ export function BottomDock({ active }: { active: boolean }) {
       </div>
 
       <div className="relative min-h-0 flex-1">
-        {bottomTab === 'terminal' ? (
+        {workspace && terminals.length > 0 && (
+          <div className={cn('h-full', bottomTab === 'terminal' ? 'block' : 'hidden')}>
+            {terminals.map((terminal) => (
+              <TerminalPane
+                key={terminal.id}
+                terminal={terminal}
+                isVisible={active && bottomTab === 'terminal' && terminal.id === activeTerminalId}
+                onFailure={handleFailure}
+                commandRequest={
+                  pendingCommand?.terminalId === terminal.id ? pendingCommand : null
+                }
+                onCommandConsumed={(id) =>
+                  setPendingCommand((current) => (current?.id === id ? null : current))
+                }
+              />
+            ))}
+          </div>
+        )}
+        {bottomTab === 'terminal' && (!workspace || terminals.length === 0) && (
           !workspace ? (
             <div className="flex h-full flex-col items-center justify-center text-center">
               <div className="text-[10px] text-mist-faint">Open a workspace to start a terminal</div>
@@ -313,7 +357,7 @@ export function BottomDock({ active }: { active: boolean }) {
                 Open folder
               </Button>
             </div>
-          ) : terminals.length === 0 ? (
+          ) : (
             <div className="flex h-full flex-col items-center justify-center text-center">
               <div className="text-[10px] text-mist-faint">No terminal sessions</div>
               <Button
@@ -326,27 +370,10 @@ export function BottomDock({ active }: { active: boolean }) {
                 New terminal
               </Button>
             </div>
-          ) : (
-            <div className="h-full">
-              {terminals.map((terminal) => (
-                <TerminalPane
-                  key={terminal.id}
-                  terminal={terminal}
-                  isVisible={active && bottomTab === 'terminal' && terminal.id === activeTerminalId}
-                  onFailure={handleFailure}
-                  commandRequest={
-                    pendingCommand?.terminalId === terminal.id ? pendingCommand : null
-                  }
-                  onCommandConsumed={(id) =>
-                    setPendingCommand((current) => (current?.id === id ? null : current))
-                  }
-                />
-              ))}
-            </div>
           )
-        ) : (
-          <ProblemsPane />
         )}
+        {bottomTab === 'output' && <OutputPane />}
+        {bottomTab === 'problems' && <ProblemsPane />}
       </div>
     </section>
   );

@@ -15,6 +15,7 @@ import type {
 } from '../shared/types';
 import { LspClient } from './lspClient';
 import { assertLspPathInsideWorkspace } from './lspPathGuard.ts';
+import { clangdInstallCandidates, msvcQueryDriverArgs } from './cppToolchain';
 
 interface ServerConfig {
   name: string;
@@ -160,12 +161,18 @@ function resolveConfigs(root: string): ServerConfig[] {
   ];
   const byName = new Map<string, ServerConfig>();
   for (const config of DEFAULT_SERVERS) {
-    if (commandExists(config.command, root)) {
-      byName.set(config.name, {
-        ...config,
-        command: localBinary(config.command, root) || config.command,
-      });
-    }
+    const isClangd = config.name === 'clangd';
+    // LLVM installs are not always on PATH, so clangd also gets its usual install locations.
+    const installed = isClangd
+      ? clangdInstallCandidates(process.env).find((candidate) => fs.existsSync(candidate))
+      : undefined;
+    if (!installed && !commandExists(config.command, root)) continue;
+    byName.set(config.name, {
+      ...config,
+      command: localBinary(config.command, root) || installed || config.command,
+      // clangd cannot resolve the Windows SDK on its own; point it at the MSVC driver.
+      args: isClangd ? [...config.args, ...msvcQueryDriverArgs()] : config.args,
+    });
   }
   for (const config of configured) byName.set(config.name, config);
   return [...byName.values()];

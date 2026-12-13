@@ -42,6 +42,45 @@ interface IconSpec {
   className: string;
 }
 
+const C_EXTENSIONS = new Set(['c', 'h']);
+const CPP_EXTENSIONS = new Set(['cpp', 'cc', 'cxx', 'hpp', 'hh', 'hxx']);
+
+/** Letter badge for languages that have no lucide glyph of their own. */
+function LetterIcon({
+  label,
+  size,
+  className,
+}: {
+  label: string;
+  size: number;
+  className?: string;
+}) {
+  const multi = label.length > 1;
+  return (
+    <svg
+      role="img"
+      aria-label={`${label} file`}
+      viewBox="0 0 24 24"
+      width={size}
+      height={size}
+      className={cn('shrink-0', className)}
+      fill="currentColor"
+    >
+      <text
+        x="12"
+        y="18"
+        textAnchor="middle"
+        fontSize={multi ? 14 : 17}
+        fontWeight={800}
+        fontFamily="ui-sans-serif, system-ui, 'Segoe UI', sans-serif"
+        letterSpacing={multi ? -1 : 0}
+      >
+        {label}
+      </text>
+    </svg>
+  );
+}
+
 const byExtension: Record<string, IconSpec> = {
   ts: { icon: FileCode2, className: 'text-azure' },
   tsx: { icon: FileCode2, className: 'text-azure' },
@@ -102,6 +141,12 @@ export function FileTypeIcon({
   const extension = fileExtension(name);
   if (extension === 'ipynb') {
     return <JupyterIcon size={size} className={className} />;
+  }
+  if (C_EXTENSIONS.has(extension)) {
+    return <LetterIcon label="C" size={size} className={cn('text-azure', className)} />;
+  }
+  if (CPP_EXTENSIONS.has(extension)) {
+    return <LetterIcon label="C++" size={size} className={cn('text-azure', className)} />;
   }
   let spec = byExtension[extension];
   if (!spec) {

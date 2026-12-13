@@ -2,10 +2,6 @@
 @tailwind components;
 @tailwind utilities;
 
-:root {
-  --app-fallback: #080808;
-}
-
 * {
   box-sizing: border-box;
 }
@@ -126,12 +122,7 @@ button:disabled {
   mask-image: radial-gradient(ellipse 65% 60% at 50% 46%, black 20%, transparent 78%);
 }
 
-.panel-noise {
-  background-image: radial-gradient(rgb(var(--mist-bright) / 0.022) 0.5px, transparent 0.5px);
-  background-size: 3px 3px;
-}
-
-.modal-scrim {
+.scrim {
   background: rgb(var(--scrim, 0 0 0) / 0.58);
 }
 
@@ -397,9 +388,14 @@ input[type='checkbox'] {
 
 .md-body table {
   width: 100%;
-  margin: 0.75em 0;
   border-collapse: collapse;
   font-size: 12px;
+}
+
+.md-body img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
 }
 
 .md-body th,
@@ -421,6 +417,15 @@ input[type='checkbox'] {
   pointer-events: none;
 }
 
+.md-body ul.contains-task-list {
+  list-style: none;
+  padding-left: 0.35em;
+}
+
+.md-body li.task-list-item {
+  list-style: none;
+}
+
 /* Details ------------------------------------------------------------------ */
 details > summary {
   list-style: none;
@@ -432,7 +437,8 @@ details > summary::-webkit-details-marker {
 }
 
 /* Streaming ---------------------------------------------------------------- */
-.stream-caret::after {
+.stream-caret::after,
+.stream-tail > :last-child::after {
   content: '';
   display: inline-block;
   width: 6px;
@@ -546,18 +552,18 @@ button .lucide {
 }
 .nb-html th,
 .nb-html td {
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid rgb(var(--line));
   padding: 2px 6px;
   text-align: left;
   white-space: nowrap;
 }
 .nb-html th {
-  background: rgba(255, 255, 255, 0.045);
-  color: #d7dee9;
+  background: rgb(var(--ink-800));
+  color: rgb(var(--mist-bright));
   font-weight: 600;
 }
 .nb-html tr:nth-child(even) td {
-  background: rgba(255, 255, 255, 0.015);
+  background: rgb(var(--ink-850) / 0.55);
 }
 .nb-html img {
   max-width: 100%;
@@ -570,10 +576,10 @@ button .lucide {
 
 /* Debugger gutter decorations */
 .dap-breakpoint-glyph {
-  background: radial-gradient(circle at center, #f2685f 0 38%, transparent 42%);
+  background: radial-gradient(circle at center, rgb(var(--coral)) 0 38%, transparent 42%);
   opacity: 0.95;
 }
 .dap-current-line {
-  background: rgba(248, 205, 120, 0.09);
-  border-left: 1px solid rgba(248, 205, 120, 0.5);
+  background: rgb(var(--sand) / 0.09);
+  border-left: 1px solid rgb(var(--sand) / 0.5);
 }

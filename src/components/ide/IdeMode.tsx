@@ -1,5 +1,6 @@
 import { useEditorStore } from '../../store/editor';
 import { usePanelSize } from '../../lib/usePanelSize';
+import { useViewportSize } from '../../lib/hooks';
 import { PanelResizeHandle } from '../PanelResizeHandle';
 import { ActivityRail } from './ActivityRail';
 import { AiSidebar } from './AiSidebar';
@@ -14,6 +15,7 @@ export function IdeMode({ active }: { active: boolean }) {
   const sidebarOpen = useEditorStore((state) => state.sidebarOpen);
   const sidebarView = useEditorStore((state) => state.sidebarView);
   const aiPanelOpen = useEditorStore((state) => state.aiPanelOpen);
+  const viewport = useViewportSize();
   const sidebar = usePanelSize({
     key: 'ide.sidebar',
     initial: 254,
@@ -29,13 +31,21 @@ export function IdeMode({ active }: { active: boolean }) {
     side: 'right',
   });
 
+  // Keep the editor column usable: the rail, both handles and a 360px editor
+  // have to fit before either panel may take more width.
+  const budget = Math.max(480, viewport.width - 44 - 8 - 360);
+  const sidebarMax = Math.max(200, Math.min(560, budget - (aiPanelOpen ? aiPanel.size : 0)));
+  const aiPanelMax = Math.max(280, Math.min(820, budget - (sidebarOpen ? sidebar.size : 0)));
+  const sidebarSize = Math.min(sidebar.size, sidebarMax);
+  const aiPanelSize = Math.min(aiPanel.size, aiPanelMax);
+
   return (
     <div className="flex h-full min-h-0 bg-ink-900">
       <ActivityRail />
       {sidebarOpen && (
         <aside
-          style={{ width: sidebar.size }}
-          className="shrink-0 border-r border-line"
+          style={{ width: sidebarSize }}
+          className="shrink-0 overflow-hidden border-r border-line"
         >
           {sidebarView === 'explorer' ? (
             <FileExplorer />
@@ -49,16 +59,30 @@ export function IdeMode({ active }: { active: boolean }) {
         </aside>
       )}
       {sidebarOpen && (
-        <PanelResizeHandle onStart={sidebar.startResize} onReset={sidebar.reset} />
+        <PanelResizeHandle
+          onStart={sidebar.startResize}
+          onReset={sidebar.reset}
+          onNudge={sidebar.nudge}
+          value={sidebar.size}
+          min={sidebar.min}
+          max={sidebar.max}
+        />
       )}
       <div className="flex min-w-0 flex-1 flex-col">
         <EditorArea active={active} />
         <BottomDock active={active} />
       </div>
       {aiPanelOpen && (
-        <PanelResizeHandle onStart={aiPanel.startResize} onReset={aiPanel.reset} />
+        <PanelResizeHandle
+          onStart={aiPanel.startResize}
+          onReset={aiPanel.reset}
+          onNudge={aiPanel.nudge}
+          value={aiPanel.size}
+          min={aiPanel.min}
+          max={aiPanel.max}
+        />
       )}
-      {aiPanelOpen && <AiSidebar active={active} width={aiPanel.size} />}
+      {aiPanelOpen && <AiSidebar active={active} width={aiPanelSize} />}
     </div>
   );
 }

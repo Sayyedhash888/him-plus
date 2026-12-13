@@ -95,7 +95,7 @@ export function ThemeMenu() {
                               {theme.name}
                             </span>
                             {theme.tag && (
-                              <span className="rounded border border-line px-1 text-[7px] uppercase tracking-[0.1em] text-mist-faint">
+                              <span className="rounded border border-line px-1 text-[8px] uppercase tracking-[0.1em] text-mist-faint">
                                 {theme.tag}
                               </span>
                             )}

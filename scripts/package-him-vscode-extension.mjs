@@ -90,6 +90,8 @@ const payload = [
   'media/him-activity.svg',
   'media/icon.png',
   'media/webview.css',
+  'media/codicons/codicon.css',
+  'media/codicons/codicon.ttf',
   ...walkthrough,
   'themes/manifest.json',
   ...fs
@@ -162,6 +164,7 @@ const contentTypes = `<?xml version="1.0" encoding="utf-8"?>
   <Default Extension="css" ContentType="text/css" />
   <Default Extension="svg" ContentType="image/svg+xml" />
   <Default Extension="png" ContentType="image/png" />
+  <Default Extension="ttf" ContentType="font/ttf" />
   <Default Extension="md" ContentType="text/markdown" />
   <Default Extension="txt" ContentType="text/plain" />
   <Override PartName="/extension.vsixmanifest" ContentType="application/octet-stream" />

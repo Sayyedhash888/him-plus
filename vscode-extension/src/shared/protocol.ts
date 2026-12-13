@@ -115,5 +115,6 @@ export type WebviewMessage =
   | { type: 'previewEdit'; id: string }
   | { type: 'openFile'; path: string; line?: number }
   | { type: 'copyCode'; code: string }
+  | { type: 'copyText'; text: string }
   | { type: 'insertCode'; code: string }
   | { type: 'saveProvider'; baseUrl: string; apiKey: string; model: string; name: string };

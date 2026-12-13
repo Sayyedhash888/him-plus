@@ -9,7 +9,34 @@ rather than a stable API commitment.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-13
+
 ### Added
+
+- **Output window tab & non-interactive runner:** Added an **Output** tab in
+  the bottom panel (`Terminal` · `Output` · `Problems`) with Code Runner and
+  Debug Console channels, plus a **Run in Output** option in the Run dropdown
+  for streaming non-interactive `stdout`/`stderr` cleanly with Stop, Copy, Clear,
+  and Auto-scroll controls.
+- **C and C++ file runner & clangd auto-discovery:** Added native Windows C/C++
+  build-and-run support (`g++`, `clang++`, and MSVC `vcvars64`) and clangd
+  install-location detection with MSVC `--query-driver` integration.
+
+### Fixed
+
+- **Code runner PTY interruption & focus:** Clicking **Run** while an
+  interactive program is still running or waiting on `stdin` (`std::getline`,
+  `std::cin`, `input()`) now cleanly terminates the active child process tree,
+  waits for a clean shell prompt, clears any uncommitted line input, and focuses
+  the terminal automatically so users can type immediately.
+- **Terminal persistence across bottom-panel tabs:** Switching to `Output` or
+  `Problems` no longer disposes live PTY terminal sessions.
+- **Explorer subfolder file creation:** Selecting a folder (or file inside a
+  folder) and clicking **New file** or **New folder** in the Explorer header now
+  creates inside that target folder instead of always defaulting to the
+  workspace root.
+
+### Added (pre-release)
 
 - **Settings is reachable by mouse in HIM+ Code.** The extension now contributes
   `HIM+: Open Settings`, a `⚙ Settings` button in the status bar, and a
@@ -161,6 +188,18 @@ rather than a stable API commitment.
 
 ### Changed
 
+- **The chat panel now uses the IDE's own widgets.** Icons are Codicons (the
+  font is bundled in `media/codicons`), so they match the rest of the workbench
+  instead of a hand-drawn set. The brand row is gone — the view title already
+  says HIM+ — and the session row is a title plus one overflow menu that holds
+  new/rename/delete/hand-off, the completions toggle, settings, the config file,
+  the desktop app and reload. The footer of text links is gone with it. Tool
+  calls are a collapsible "Ran N steps" group inside the transcript rather than
+  a log floating above the composer, background tasks show a status icon and a
+  plain word instead of `BG`/`DONE` badges, and responses have a hover copy
+  action. The composer carries the model chip, codicon attach buttons and a send
+  button that stays inert until there is text. Radius, spacing and colour are
+  VS Code theme tokens, so the panel restyles with the active theme.
 - **VS Code extension packaging** uses the repository's own packager: two esbuild
   bundles (extension host and webview) plus README, changelog, licence, icon,
   walkthrough and all themes, with categories, keywords and source/homepage/

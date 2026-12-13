@@ -110,6 +110,14 @@ export function QuickOpen() {
         },
       },
       {
+        id: 'view:output',
+        label: 'View: Show Output Window',
+        run: () => {
+          switchMode('ide');
+          useEditorStore.getState().setBottomTab('output');
+        },
+      },
+      {
         id: 'view:explorer',
         label: 'View: Show Explorer',
         run: () => {
@@ -211,7 +219,7 @@ export function QuickOpen() {
 
   return (
     <div
-      className="fixed inset-0 z-[120] flex items-start justify-center bg-ink-950/60 pt-[12vh] backdrop-blur-[2px]"
+      className="fixed inset-0 z-[120] flex items-start justify-center scrim pt-[12vh] backdrop-blur-[2px]"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) setQuickOpen(false);
       }}

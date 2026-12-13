@@ -372,6 +372,9 @@ export class MissionControlProvider implements vscode.WebviewViewProvider {
       case 'copyCode':
         await vscode.env.clipboard.writeText(message.code || '');
         return;
+      case 'copyText':
+        await vscode.env.clipboard.writeText(message.text || '');
+        return;
       case 'insertCode': {
         const editor = vscode.window.activeTextEditor;
         if (!editor) {
@@ -689,6 +692,9 @@ export class MissionControlProvider implements vscode.WebviewViewProvider {
     const style = webview.asWebviewUri(
       vscode.Uri.joinPath(this.extensionUri, 'media', 'webview.css'),
     );
+    const codicons = webview.asWebviewUri(
+      vscode.Uri.joinPath(this.extensionUri, 'media', 'codicons', 'codicon.css'),
+    );
     const csp = [
       "default-src 'none'",
       `style-src ${webview.cspSource}`,
@@ -702,6 +708,7 @@ export class MissionControlProvider implements vscode.WebviewViewProvider {
 <meta charset="utf-8" />
 <meta http-equiv="Content-Security-Policy" content="${csp}" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
+<link rel="stylesheet" href="${codicons}" />
 <link rel="stylesheet" href="${style}" />
 <title>HIM+</title>
 </head>

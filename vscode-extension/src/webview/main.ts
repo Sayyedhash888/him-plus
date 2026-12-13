@@ -46,35 +46,27 @@ let state: ChatState = {
 let draft = '';
 let streamActive = false;
 let tools: Array<{ name: string; detail: string; status: string }> = [];
+let stepsOpen = true;
+let stepsPinned = false;
 let modelMenuOpen = false;
 let modelQuery = '';
+let menuOpen = false;
 let renaming = false;
 
-const ICON = {
-  mark: '<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" fill-rule="evenodd" aria-hidden="true"><path d="M3 3h3.4v18H3zM6.4 10.2h4.8v3.4H6.4zM10.4 3h6.6v18h-6.6zM12.7 5.1h2v6.2h-2zM11.2 7.7h5v2.1h-5z"/></svg>',
-  send: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>',
-  stop: '<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor"><rect x="5" y="5" width="14" height="14" rx="2"/></svg>',
-  plus: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
-  trash: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 7h12M9 7V5h6v2M8 7l1 12h6l1-12"/></svg>',
-  handoff: '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17L17 7M9 7h8v8"/></svg>',
-  gear: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg>',
-  chevron: '<svg width="9" height="9" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 9l6 6 6-6"/></svg>',
-  file: '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>',
-};
+const icon = (name: string, extra = ''): string =>
+  `<i class="codicon codicon-${name}${extra ? ` ${extra}` : ''}" aria-hidden="true"></i>`;
 
 function send(message: WebviewMessage): void {
   vscode.postMessage(message);
 }
 
-function shortPath(value: string): string {
-  if (!value) return 'No workspace';
-  const parts = value.replace(/\\/g, '/').split('/').filter(Boolean);
-  return parts.length > 3 ? `…/${parts.slice(-3).join('/')}` : value;
+/** `anthropic/claude-sonnet-4` → `claude-sonnet-4`; the vendor prefix stays in the tooltip. */
+function shortModel(id: string): string {
+  const slash = id.lastIndexOf('/');
+  return slash > 0 ? id.slice(slash + 1) : id;
 }
 
-/* ------------------------------------------------------------------ markup */
-
-function headHtml(): string {
+function modelInfo(): { provider: string; id: string; label: string } {
   const selected = state.selectedModel
     ? state.models.find(
         (model) =>
@@ -82,61 +74,68 @@ function headHtml(): string {
           model.modelId === state.selectedModel?.modelId,
       )
     : null;
-  const labelParts = (state.model || '').split(' · ');
+  const parts = (state.model || '').split(' · ');
   const provider = selected
     ? selected.provider
-    : labelParts.length > 1
-      ? labelParts[0]
+    : parts.length > 1
+      ? parts[0]
       : state.standalone
         ? 'HIM+ settings'
         : 'No provider';
-  const model = selected
+  const id = selected
     ? selected.modelId
-    : labelParts.length > 1
-      ? labelParts.slice(1).join(' · ')
+    : parts.length > 1
+      ? parts.slice(1).join(' · ')
       : state.configError || state.needsSetup
         ? 'Connect a model'
         : 'No model';
-  const appOff = state.fimAppEnabled === false;
-
-  return `
-  <header class="head">
-    <div class="brand">
-      <div class="mark">${ICON.mark}</div>
-      <div class="brand-text">
-        <div class="brand-title">HIM+</div>
-        <div class="brand-kicker">${state.standalone ? 'Settings provider' : 'HIM+ Code · agent'}</div>
-      </div>
-      <button class="icon-btn" data-action="open-config" title="Open HIM+ configuration">${ICON.gear}</button>
-    </div>
-    <div class="workspace" title="${escapeHtml(state.workspace)}">${escapeHtml(shortPath(state.workspace))}</div>
-    <div class="meta">
-      <button class="model-button" data-action="toggle-model" ${state.models.length ? '' : 'disabled'} title="${escapeHtml(state.configError || state.model || 'Choose chat model')}">
-        <span class="model-text">
-          <span class="model-provider">${escapeHtml(provider)}</span>
-          <span class="model-name">${escapeHtml(model)}</span>
-        </span>
-        <span class="chevron">${ICON.chevron}</span>
-      </button>
-      <button class="chip fim ${state.fimEnabled && !appOff ? 'on' : ''} ${appOff ? 'warn' : ''}" data-action="toggle-fim" title="${
-        appOff
-          ? 'Autocomplete is disabled in the HIM+ desktop app config. Click to enable it.'
-          : `Autocomplete mode: ${state.fimMode === 'fim' ? 'native FIM' : 'chat fallback'}${
-              state.fimModel ? ` · ${escapeHtml(state.fimModel)}` : ''
-            }. Click to toggle.`
-      }">FIM ${state.fimEnabled && !appOff ? 'on' : 'off'}</button>
-    </div>
-  </header>`;
+  return { provider, id, label: shortModel(id) };
 }
 
-function sessionBarHtml(): string {
+function completionsOn(): boolean {
+  return state.fimEnabled && state.fimAppEnabled !== false;
+}
+
+/* ------------------------------------------------------------------ markup */
+
+function menuHtml(): string {
+  const item = (
+    action: string,
+    glyph: string,
+    label: string,
+    disabled = false,
+    value = '',
+  ): string =>
+    `<button class="menu-item" role="menuitem" data-action="${action}" ${
+      disabled ? 'disabled' : ''
+    }>${icon(glyph)}<span class="menu-label">${label}</span>${
+      value ? `<span class="menu-value">${value}</span>` : ''
+    }</button>`;
+  return `
+  <div class="menu-backdrop" data-action="close-menu"></div>
+  <div class="menu" role="menu">
+    ${item('new-session', 'add', 'New chat', state.sessions.length >= state.maxSessions)}
+    ${item('rename-session', 'edit', 'Rename chat')}
+    ${item('delete-session', 'trash', 'Delete chat', state.sessions.length <= 1)}
+    ${item('handoff', 'share', 'Hand off to review agent', state.running)}
+    <div class="menu-separator"></div>
+    ${item('toggle-fim', completionsOn() ? 'check' : 'blank', 'Inline completions', false, completionsOn() ? 'On' : 'Off')}
+    <div class="menu-separator"></div>
+    ${item('open-settings', 'settings-gear', 'Settings')}
+    ${item('open-config', 'json', 'Open configuration file')}
+    ${item('open-desktop', 'link-external', 'Open HIM+ desktop app')}
+    ${item('reload-config', 'refresh', 'Reload configuration')}
+  </div>`;
+}
+
+function toolbarHtml(): string {
   if (renaming) {
     return `
-    <div class="sessionbar">
+    <div class="toolbar">
       <input class="session-rename" id="renameInput" value="${escapeHtml(
         state.sessions.find((session) => session.id === state.activeSessionId)?.title || '',
       )}" maxlength="60" />
-      <button class="session-btn" data-action="commit-rename" title="Save name">✓</button>
+      <button class="icon-btn" data-action="commit-rename" title="Save name">${icon('check')}</button>
     </div>`;
   }
   const options = state.sessions
@@ -144,44 +143,32 @@ function sessionBarHtml(): string {
       (session) =>
         `<option value="${escapeHtml(session.id)}" ${
           session.id === state.activeSessionId ? 'selected' : ''
-        }>${escapeHtml(session.title || 'New chat')} · ${session.messageCount}</option>`,
+        }>${escapeHtml(session.title || 'New chat')}</option>`,
     )
     .join('');
   return `
-  <div class="sessionbar">
-    <select class="session-select" data-action="select-session" title="Active agent session">${options}</select>
-    <button class="session-btn" data-action="new-session" title="New session" ${
+  <div class="toolbar">
+    <select class="session-select" data-action="select-session" title="Active chat">${options}</select>
+    <button class="icon-btn" data-action="new-session" title="New chat" ${
       state.sessions.length >= state.maxSessions ? 'disabled' : ''
-    }>${ICON.plus}</button>
-    <button class="session-btn" data-action="rename-session" title="Rename session">✎</button>
-    <button class="session-btn" data-action="delete-session" title="Delete this session" ${
-      state.sessions.length <= 1 ? 'disabled' : ''
-    }>${ICON.trash}</button>
-    <button class="session-btn handoff" data-action="handoff" title="Hand this conversation to a review agent" ${
-      state.running ? 'disabled' : ''
-    }>${ICON.handoff}</button>
+    }>${icon('add')}</button>
+    <button class="icon-btn" data-action="toggle-menu" title="More actions" aria-haspopup="menu">${icon('ellipsis')}</button>
+    ${menuOpen ? menuHtml() : ''}
   </div>`;
 }
 
-function contextBarHtml(): string {
+function chipsHtml(): string {
+  if (!state.context.length) return '<div class="chips"></div>';
   const chips = state.context
     .map(
       (item: ContextItem) => `
-      <span class="ctx-chip" title="${escapeHtml(item.detail.slice(0, 200))}">
-        ${ICON.file}<span>${escapeHtml(item.label)}</span>
-        <button data-action="remove-context" data-id="${escapeHtml(item.id)}" title="Remove">×</button>
+      <span class="ctx" title="${escapeHtml(item.detail.slice(0, 200))}">
+        ${icon('file')}<span>${escapeHtml(item.label)}</span>
+        <button data-action="remove-context" data-id="${escapeHtml(item.id)}" title="Remove">${icon('close')}</button>
       </span>`,
     )
     .join('');
-  return `
-  <div class="contextbar">
-    ${chips}
-    <span class="ctx-add">
-      <button data-action="attach" data-kind="file" title="Attach the active file">File</button>
-      <button data-action="attach" data-kind="selection" title="Attach the current selection">Selection</button>
-      <button data-action="attach" data-kind="problems" title="Attach workspace problems">Problems</button>
-    </span>
-  </div>`;
+  return `<div class="chips">${chips}</div>`;
 }
 
 function setupHtml(): string {
@@ -207,14 +194,13 @@ function emptyHtml(): string {
   ];
   return `
   <div class="empty">
-    <div class="art">${ICON.mark}</div>
-    <h2>Mission Control</h2>
-    <p>Ask about this workspace. HIM+ reads files, searches code, runs background helpers and proposes edits you can review as diffs.</p>
-    <div class="suggestions">
+    <p class="empty-title">Ask about this workspace</p>
+    <p class="empty-sub">HIM+ reads files, searches code and proposes edits you can review as diffs.</p>
+    <div class="commands">
       ${suggestions
         .map(
           ([label, prompt]) =>
-            `<button class="suggestion" data-action="suggest" data-prompt="${escapeHtml(prompt)}">${escapeHtml(label)}</button>`,
+            `<button class="command" data-action="suggest" data-prompt="${escapeHtml(prompt)}">${escapeHtml(label)}</button>`,
         )
         .join('')}
     </div>
@@ -264,18 +250,21 @@ function editCardHtml(edit: PendingEditView): string {
 
 function messagesHtml(): string {
   const parts: string[] = [];
-  for (const message of state.messages) {
-    const isUser = message.role === 'user';
+  state.messages.forEach((message, index) => {
+    if (message.role === 'user') {
+      parts.push(
+        `<div class="row user"><div class="content">${escapeHtml(message.content).replace(/\n/g, '<br />')}</div></div>`,
+      );
+      return;
+    }
     parts.push(`
-      <div class="row ${isUser ? 'user' : 'assistant'}">
-        <div class="who">${isUser ? 'You' : 'HIM+'}</div>
-        <div class="bubble">${
-          isUser
-            ? escapeHtml(message.content).replace(/\n/g, '<br />')
-            : renderMarkdown(message.content)
-        }</div>
+      <div class="row assistant">
+        <div class="content">${renderMarkdown(message.content)}</div>
+        <div class="row-actions">
+          <button class="icon-btn" data-action="copy-message" data-index="${index}" title="Copy response">${icon('copy')}</button>
+        </div>
       </div>`);
-  }
+  });
 
   if (state.edits.length) {
     parts.push(`<div class="edits">${state.edits.map(editCardHtml).join('')}</div>`);
@@ -284,44 +273,69 @@ function messagesHtml(): string {
   if (streamActive && draft) {
     parts.push(`
       <div class="row assistant streaming">
-        <div class="who">HIM+</div>
-        <div class="bubble" id="draft">${renderMarkdown(draft)}</div>
+        <div class="content" id="draft">${renderMarkdown(draft)}</div>
       </div>`);
   } else if (state.running) {
-    parts.push(`
-      <div class="thinking"><span class="dot"></span><span class="dot"></span><span class="dot"></span><span>working</span></div>`);
-  }
-
-  if (state.subagents.length) {
     parts.push(
-      `<div class="subagents">${state.subagents
-        .map(
-          (run) =>
-            `<div class="subagent ${run.status}"><span class="badge">${
-              run.status === 'running' ? 'bg' : run.status
-            }</span><span>${escapeHtml(run.label)}${
-              run.status === 'error' && run.error ? ` · ${escapeHtml(run.error)}` : ''
-            }</span></div>`,
-        )
-        .join('')}</div>`,
+      `<div class="thinking">${icon('loading', 'codicon-modifier-spin')}<span>Working</span></div>`,
     );
   }
 
   return parts.join('');
 }
 
-function progressHtml(): string {
+function stepsHtml(): string {
   if (!tools.length) return '';
+  const running = tools.some((tool) => tool.status === 'running');
+  const last = tools[tools.length - 1];
   const rows = tools
-    .slice(-8)
+    .slice(-12)
     .map((tool) => {
-      const glyph = tool.status === 'running' ? '◌' : tool.status === 'error' ? '✕' : '✓';
-      return `<div class="tool-line ${tool.status}"><span class="glyph">${glyph}</span><span class="name">${escapeHtml(
+      const glyph =
+        tool.status === 'running'
+          ? icon('loading', 'codicon-modifier-spin')
+          : tool.status === 'error'
+            ? icon('error')
+            : icon('check');
+      return `<div class="step ${tool.status}"><span class="step-glyph">${glyph}</span><span class="step-name">${escapeHtml(
         tool.name,
-      )}</span><span class="detail">${escapeHtml(tool.detail)}</span></div>`;
+      )}</span><span class="step-detail">${escapeHtml(tool.detail)}</span></div>`;
     })
     .join('');
-  return `<div class="progress">${rows}</div>`;
+  const title = `${running ? 'Running' : 'Ran'} ${tools.length} step${tools.length === 1 ? '' : 's'}`;
+  return `
+  <div class="steps ${stepsOpen ? 'open' : ''}">
+    <button class="steps-head" data-action="toggle-steps" title="${stepsOpen ? 'Collapse steps' : 'Expand steps'}">
+      ${icon(stepsOpen ? 'chevron-down' : 'chevron-right')}
+      <span class="steps-title">${title}</span>
+      ${
+        stepsOpen
+          ? ''
+          : `<span class="steps-current">${escapeHtml(last.name)} ${escapeHtml(last.detail)}</span>`
+      }
+    </button>
+    ${stepsOpen ? `<div class="steps-body">${rows}</div>` : ''}
+  </div>`;
+}
+
+function tasksHtml(): string {
+  if (!state.subagents.length) return '';
+  const rows = state.subagents
+    .map((run) => {
+      const glyph =
+        run.status === 'running'
+          ? icon('loading', 'codicon-modifier-spin')
+          : run.status === 'error'
+            ? icon('error')
+            : icon('check');
+      const status = run.status === 'running' ? 'Running' : run.status === 'error' ? 'Failed' : 'Done';
+      const detail = run.status === 'error' && run.error ? ` — ${escapeHtml(run.error)}` : '';
+      return `<div class="task ${run.status}"><span class="task-glyph">${glyph}</span><span class="task-label">${escapeHtml(
+        run.label,
+      )}${detail}</span><span class="task-state">${status}</span></div>`;
+    })
+    .join('');
+  return `<div class="tasks"><div class="tasks-head">Background tasks</div>${rows}</div>`;
 }
 
 function noticeHtml(): string {
@@ -351,9 +365,9 @@ function modelMenuHtml(): string {
       return `<button class="model-item ${active ? 'active' : ''}" data-action="choose-model" data-provider="${escapeHtml(
         model.providerId,
       )}" data-model="${escapeHtml(model.modelId)}">
-        <span class="check">${active ? '✓' : ''}</span>
+        <span class="check">${active ? icon('check') : ''}</span>
         <span class="model-item-text"><span class="model-item-name">${escapeHtml(
-          model.modelId,
+          shortModel(model.modelId),
         )}</span><span class="model-item-provider">${escapeHtml(model.provider)}</span></span>
       </button>`;
     })
@@ -363,59 +377,70 @@ function modelMenuHtml(): string {
   <div class="model-menu">
     <div class="model-menu-head">
       <div class="menu-label">Chat model</div>
-      <input id="modelSearch" class="model-search" placeholder="Filter enabled models…" value="${escapeHtml(
+      <input id="modelSearch" class="model-search" placeholder="Filter models" value="${escapeHtml(
         modelQuery,
       )}" spellcheck="false" />
     </div>
     <div class="model-list">
       <button class="model-item ${state.selectedModel ? '' : 'active'}" data-action="choose-model" data-provider="" data-model="">
-        <span class="check">${state.selectedModel ? '' : '✓'}</span>
+        <span class="check">${state.selectedModel ? '' : icon('check')}</span>
         <span class="model-item-text"><span class="model-item-name">HIM+ default</span><span class="model-item-provider">Primary model from settings</span></span>
       </button>
-      ${items || '<div class="model-empty">No matching enabled models.</div>'}
+      ${items || '<div class="model-empty">No matching models.</div>'}
     </div>
-    <div class="model-foot">${state.enabledModels} enabled model(s). FIM keeps its own completion model.</div>
+    <div class="model-foot">${state.enabledModels} enabled model${state.enabledModels === 1 ? '' : 's'}. Completions use their own model.</div>
   </div>`;
 }
 
 function composerHtml(): string {
-  const disabled = !state.running && (state.needsSetup || Boolean(state.configError));
+  const blocked = state.needsSetup || Boolean(state.configError);
+  const info = modelInfo();
   return `
   <div class="composer">
-    <div class="input-wrap">
+    <div class="input-box">
+      ${chipsHtml()}
       <textarea id="prompt" rows="1" placeholder="${
-        state.needsSetup ? 'Connect a model to start chatting…' : 'Ask HIM+ about this workspace…'
+        state.needsSetup ? 'Connect a model to start' : 'Ask about this workspace'
       }" spellcheck="false"></textarea>
-      <button class="send ${state.running ? 'stop' : ''}" data-action="${
-        state.running ? 'stop' : 'send'
-      }" title="${state.running ? 'Stop' : 'Send'}" ${disabled ? 'disabled' : ''}>
-        ${state.running ? ICON.stop : ICON.send}
-      </button>
+      <div class="composer-bar">
+        <button class="icon-btn" data-action="attach" data-kind="file" title="Attach the active file">${icon('file')}</button>
+        <button class="icon-btn" data-action="attach" data-kind="selection" title="Attach the current selection">${icon('selection')}</button>
+        <button class="icon-btn" data-action="attach" data-kind="problems" title="Attach workspace problems">${icon('warning')}</button>
+        <span class="spacer"></span>
+        <button class="model-chip" data-action="toggle-model" ${state.models.length ? '' : 'disabled'} title="${escapeHtml(
+          `${info.provider} · ${info.id}${state.workspace ? `\n${state.workspace}` : ''}`,
+        )}">
+          <span class="model-name">${escapeHtml(info.label)}</span>${icon('chevron-down')}
+        </button>
+        <button class="send ${state.running ? 'stop' : ''}" data-action="${
+          state.running ? 'stop' : 'send'
+        }" title="${state.running ? 'Stop' : 'Send'}" ${blocked ? 'disabled' : ''}>
+          ${state.running ? icon('stop-circle') : icon('arrow-up')}
+        </button>
+      </div>
     </div>
-    <div class="footer">
-      <button class="link" data-action="new-chat">New chat</button>
-      <button class="link" data-action="open-settings" title="Open the editor settings, filtered to HIM+">Settings</button>
-      <span class="spacer"></span>
-      <button class="link" data-action="open-desktop">HIM+ desktop</button>
-      <button class="link" data-action="reload-config">Reload</button>
-    </div>
+    ${modelMenuHtml()}
   </div>`;
 }
 
 function render(): void {
   const messages = document.querySelector('.messages');
-  const wasAtBottom = !messages || messages.scrollHeight - messages.scrollTop - messages.clientHeight < 60;
+  const wasAtBottom =
+    !messages || messages.scrollHeight - messages.scrollTop - messages.clientHeight < 60;
   const promptValue = (document.getElementById('prompt') as HTMLTextAreaElement | null)?.value ?? '';
 
+  const transcript =
+    state.needsSetup && !state.messages.length
+      ? setupHtml()
+      : state.messages.length || state.edits.length || tools.length || state.subagents.length
+        ? `${messagesHtml()}${stepsHtml()}${tasksHtml()}`
+        : emptyHtml();
+
   app.innerHTML = `
-    ${headHtml()}
-    ${sessionBarHtml()}
-    ${contextBarHtml()}
-    <div class="messages">${state.needsSetup && !state.messages.length ? setupHtml() : state.messages.length || state.edits.length ? messagesHtml() : emptyHtml()}</div>
-    ${progressHtml()}
+    ${toolbarHtml()}
+    <div class="messages">${transcript}</div>
     ${noticeHtml()}
     ${composerHtml()}
-    ${modelMenuHtml()}
   `;
 
   const prompt = document.getElementById('prompt') as HTMLTextAreaElement | null;
@@ -435,6 +460,7 @@ function render(): void {
     const position = search.value.length;
     search.setSelectionRange(position, position);
   }
+  syncSend();
 
   const nextMessages = document.querySelector('.messages');
   if (nextMessages && wasAtBottom) nextMessages.scrollTop = nextMessages.scrollHeight;
@@ -445,10 +471,29 @@ function autosize(textarea: HTMLTextAreaElement): void {
   textarea.style.height = `${Math.min(textarea.scrollHeight, 150)}px`;
 }
 
+/** The send button only lights up once there is something to send. */
+function syncSend(): void {
+  const prompt = document.getElementById('prompt') as HTMLTextAreaElement | null;
+  const sendButton = document.querySelector('.send') as HTMLButtonElement | null;
+  if (!prompt || !sendButton || sendButton.classList.contains('stop')) return;
+  sendButton.disabled =
+    !prompt.value.trim() || state.needsSetup || Boolean(state.configError);
+}
+
 function sendPrompt(text: string): void {
   const prompt = text.trim();
   if (!prompt || state.running) return;
   send({ type: 'send', text: prompt });
+}
+
+/** Swaps a button's codicon to a checkmark for a moment, then puts it back. */
+function flashCheck(button: HTMLElement, restore: string): void {
+  const glyph = button.querySelector('.codicon');
+  if (!glyph) return;
+  glyph.className = 'codicon codicon-check';
+  setTimeout(() => {
+    glyph.className = `codicon codicon-${restore}`;
+  }, 1200);
 }
 
 /* ------------------------------------------------------------------ events */
@@ -459,6 +504,11 @@ app.addEventListener('click', (event) => {
   const action = target.dataset.action;
   const id = target.dataset.id || '';
 
+  if (menuOpen && action !== 'toggle-menu' && action !== 'close-menu') {
+    menuOpen = false;
+    render();
+  }
+
   switch (action) {
     case 'send':
       sendPrompt((document.getElementById('prompt') as HTMLTextAreaElement)?.value || '');
@@ -466,7 +516,6 @@ app.addEventListener('click', (event) => {
     case 'stop':
       send({ type: 'stop' });
       return;
-    case 'new-chat':
     case 'new-session':
       send({ type: 'newSession' });
       return;
@@ -500,6 +549,20 @@ app.addEventListener('click', (event) => {
       return;
     case 'toggle-fim':
       send({ type: state.fimAppEnabled === false ? 'toggleFimInApp' : 'toggleFim' });
+      return;
+    case 'toggle-menu':
+      menuOpen = !menuOpen;
+      modelMenuOpen = false;
+      render();
+      return;
+    case 'close-menu':
+      menuOpen = false;
+      render();
+      return;
+    case 'toggle-steps':
+      stepsOpen = !stepsOpen;
+      stepsPinned = true;
+      render();
       return;
     case 'toggle-model':
       modelMenuOpen = !modelMenuOpen;
@@ -539,14 +602,17 @@ app.addEventListener('click', (event) => {
     case 'open-file':
       send({ type: 'openFile', path: target.dataset.path || '', line: Number(target.dataset.line || 0) });
       return;
+    case 'copy-message': {
+      const message = state.messages[Number(target.dataset.index ?? -1)];
+      if (!message) return;
+      send({ type: 'copyText', text: message.content });
+      flashCheck(target, 'copy');
+      return;
+    }
     case 'copy-code': {
       const code = target.closest('.codeblock')?.querySelector('code')?.textContent || '';
       send({ type: 'copyCode', code });
-      const original = target.textContent;
-      target.textContent = 'Copied';
-      setTimeout(() => {
-        target.textContent = original;
-      }, 1200);
+      flashCheck(target, 'copy');
       return;
     }
     case 'insert-code': {
@@ -580,7 +646,10 @@ app.addEventListener('change', (event) => {
 
 app.addEventListener('input', (event) => {
   const target = event.target as HTMLElement;
-  if (target.id === 'prompt') autosize(target as HTMLTextAreaElement);
+  if (target.id === 'prompt') {
+    autosize(target as HTMLTextAreaElement);
+    syncSend();
+  }
   if (target.id === 'modelSearch') {
     modelQuery = (target as HTMLInputElement).value;
     const list = document.querySelector('.model-list');
@@ -613,8 +682,9 @@ app.addEventListener('keydown', (event) => {
     send({ type: 'renameSession', sessionId: state.activeSessionId, title: value });
     return;
   }
-  if (event.key === 'Escape' && modelMenuOpen) {
+  if (event.key === 'Escape' && (modelMenuOpen || menuOpen)) {
     modelMenuOpen = false;
+    menuOpen = false;
     render();
   }
 });
@@ -625,7 +695,10 @@ window.addEventListener('message', (event: MessageEvent<HostMessage>) => {
   switch (message.type) {
     case 'state':
       state = message.state;
-      if (!state.running) draft = '';
+      if (!state.running) {
+        draft = '';
+        if (!stepsPinned) stepsOpen = false;
+      }
       render();
       return;
     case 'stream-start':
@@ -653,10 +726,13 @@ window.addEventListener('message', (event: MessageEvent<HostMessage>) => {
       return;
     case 'tool':
       tools.push({ name: message.name, detail: message.detail, status: message.status });
+      if (!stepsPinned) stepsOpen = true;
       render();
       return;
     case 'reset-progress':
       tools = [];
+      stepsOpen = true;
+      stepsPinned = false;
       render();
       return;
     case 'notice':

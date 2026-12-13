@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
  * decoded as latin-1 and re-saved, which shows up in the UI as "â€”" instead
  * of an em dash.
  */
-const MOJIBAKE_MARKERS = ['â€', 'â†', 'â€œ', 'Ã', 'Â'];
+const MOJIBAKE_MARKERS = ['â€', 'â†', 'â€œ', 'Ã', 'Â', 'âˆ'];
 
 function sourceFiles(dir: string): string[] {
   const found: string[] = [];

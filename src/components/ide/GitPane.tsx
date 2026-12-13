@@ -243,9 +243,9 @@ export function GitPane() {
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-line px-2.5">
         <SectionLabel>Source control</SectionLabel>
-        <span className="ml-auto flex items-center gap-1 font-mono text-[8.5px] text-mist-ghost">
-          <GitBranch size={9} />
-          {git?.branch || 'detached'}
+        <span className="ml-auto flex min-w-0 items-center gap-1 font-mono text-[8.5px] text-mist-ghost">
+          <GitBranch size={9} className="shrink-0" />
+          <span className="truncate">{git?.branch || 'detached'}</span>
         </span>
         {(git?.ahead || 0) > 0 && (
           <span className="flex items-center gap-0.5 font-mono text-[8px] text-mint/80">

@@ -480,6 +480,7 @@
   },
   "devDependencies": {
     "@types/vscode": "^1.106.0",
+    "@vscode/codicons": "^0.0.46-24",
     "esbuild": "^0.24.2"
   },
   "keywords": [
