@@ -1065,9 +1065,9 @@ function Welcome() {
     <div className="relative flex h-full overflow-y-auto">
       <div className="hairline-grid pointer-events-none absolute inset-0 opacity-35" />
       <div className="relative m-auto flex w-full max-w-[560px] flex-col items-center px-8 py-10 text-center">
-        <BrandMark size={54} alt="HIM+" />
+        <BrandMark size={54} alt="HIM+ UDE" />
         <div className="mt-4 text-[8px] font-semibold uppercase tracking-[0.22em] text-mist-faint">
-          Integrated development environment
+          Unified development environment
         </div>
         <h1 className="mt-2 text-balance text-[24px] font-semibold leading-[1.15] tracking-[-0.035em] text-mist-bright">
           A precise surface for

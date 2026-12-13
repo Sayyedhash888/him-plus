@@ -1,7 +1,7 @@
 {
   "name": "him-plus",
   "displayName": "HIM+",
-  "description": "AI chat, inline completions, reviewable edit proposals and 27 colour themes for HIM+ Code, powered by your own models.",
+  "description": "AI chat, inline completions, reviewable edit proposals and 27 colour themes for HIM+ IDE, powered by your own models.",
   "version": "0.6.0",
   "publisher": "himplus",
   "license": "MIT",

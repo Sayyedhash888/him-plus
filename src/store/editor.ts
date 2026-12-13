@@ -2,10 +2,12 @@ import { create } from 'zustand';
 import type { Problem } from '../types';
 import type { EditorTab } from '../types';
 import type { NotebookData } from '@shared/types';
+import { normalizeAutoSaveDelayMs } from '@shared/autoSave';
 import { him, cleanErrorMessage } from '../lib/bridge';
 import { basename, languageForPath, relativeTo } from '../lib/utils';
 import { isImageFilePath } from '../lib/imagePath';
 import { audioMimeForPath, isPdfFilePath } from '../lib/audioPath';
+import { useConfigStore } from './config';
 import { useCoreStore } from './core';
 import { toast } from './toast';
 
@@ -82,6 +84,40 @@ function samePath(a: string, b: string): boolean {
 
 function problemPathKey(filePath: string): string {
   return filePath.replaceAll('\\', '/').toLowerCase();
+}
+
+const autoSaveTimers = new Map<string, ReturnType<typeof setTimeout>>();
+
+function clearAutoSaveTimer(filePath: string): void {
+  const key = problemPathKey(filePath);
+  const existing = autoSaveTimers.get(key);
+  if (existing) {
+    clearTimeout(existing);
+    autoSaveTimers.delete(key);
+  }
+}
+
+function clearAllAutoSaveTimers(): void {
+  for (const timer of autoSaveTimers.values()) clearTimeout(timer);
+  autoSaveTimers.clear();
+}
+
+function scheduleAutoSave(
+  filePath: string,
+  saveFn: (target: string) => Promise<boolean>,
+  hasDirtyTab: (target: string) => boolean,
+): void {
+  clearAutoSaveTimer(filePath);
+  const delayMs = normalizeAutoSaveDelayMs(useConfigStore.getState().config?.prefs.autoSaveDelayMs);
+  if (delayMs <= 0) return;
+  const key = problemPathKey(filePath);
+  const timer = setTimeout(() => {
+    autoSaveTimers.delete(key);
+    if (hasDirtyTab(filePath)) {
+      void saveFn(filePath);
+    }
+  }, delayMs);
+  autoSaveTimers.set(key, timer);
 }
 
 function combineProblems(
@@ -298,6 +334,7 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
         splitPath = null;
         activeGroup = 'primary';
       }
+      clearAutoSaveTimer(path);
       const nextCompiler = { ...state.compilerProblems };
       delete nextCompiler[problemPathKey(path)];
       return {
@@ -312,6 +349,7 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
     });
   },
   closeAll: () => {
+    clearAllAutoSaveTimers();
     for (const tab of get().tabs) {
       if (tab.kind === 'notebook') void him.nb.dispose(tab.path).catch(() => undefined);
       if (tab.kind === 'audio' && tab.audioUrl) URL.revokeObjectURL(tab.audioUrl);
@@ -332,6 +370,7 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
       const tabs = state.tabs.filter((tab) => {
         const tabNorm = tab.path.replaceAll('\\', '/').toLowerCase();
         const under = tabNorm === normalized || tabNorm.startsWith(`${normalized}/`);
+        if (under) clearAutoSaveTimer(tab.path);
         if (under && tab.kind === 'audio' && tab.audioUrl) URL.revokeObjectURL(tab.audioUrl);
         return !under;
       });
@@ -352,6 +391,7 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
     });
   },
   updatePath: (oldPath, newPath) => {
+    clearAutoSaveTimer(oldPath);
     set((state) => {
       let activePath = state.activePath;
       let splitPath = state.splitPath;
@@ -416,6 +456,11 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
           : tab,
       ),
     }));
+    scheduleAutoSave(
+      path,
+      (target) => get().save(target),
+      (target) => Boolean(get().tabs.find((tab) => samePath(tab.path, target))?.dirty),
+    );
   },
   updateNotebook: (path, notebook) => {
     set((state) => ({
@@ -423,12 +468,18 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
         samePath(tab.path, path) ? { ...tab, notebook, dirty: true } : tab,
       ),
     }));
+    scheduleAutoSave(
+      path,
+      (target) => get().save(target),
+      (target) => Boolean(get().tabs.find((tab) => samePath(tab.path, target))?.dirty),
+    );
   },
   save: async (path) => {
     const targetPath = path || get().activePath;
     if (!targetPath) return false;
     const tab = get().tabs.find((item) => samePath(item.path, targetPath));
     if (!tab) return false;
+    clearAutoSaveTimer(tab.path);
     if (tab.kind === 'image' || tab.kind === 'diff') return true;
     if (tab.kind === 'notebook') {
       if (!tab.notebook) return false;
@@ -448,12 +499,17 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
       }
     }
     const core = useCoreStore.getState();
+    const contentSnapshot = tab.content;
     try {
-      await him.fs.writeFile(tab.path, tab.content);
+      await him.fs.writeFile(tab.path, contentSnapshot);
       set((state) => ({
         tabs: state.tabs.map((item) =>
           samePath(item.path, tab.path)
-            ? { ...item, savedContent: item.content, dirty: false }
+            ? {
+                ...item,
+                savedContent: contentSnapshot,
+                dirty: item.content !== contentSnapshot,
+              }
             : item,
         ),
       }));

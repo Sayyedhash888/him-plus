@@ -1,6 +1,6 @@
-# HIM+
+# HIM+ UDE
 
-**HIM+ is a local-first, AI-first desktop IDE for Windows: a multi-agent workbench and a Monaco editor in one Electron app.**
+**HIM+ UDE (Unified Development Environment) is a local-first, AI-first desktop environment for Windows: a multi-agent workbench and a Monaco editor in one Electron app.**
 
 [Privacy](PRIVACY.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [License](LICENSE) · [Build workflow](.github/workflows/build.yml)
 
@@ -8,9 +8,9 @@
 > Features, configuration formats, and ACP/notebook behaviour may change before 1.0.
 > See [Known limitations](#known-limitations).
 
-## What HIM+ is
+## What HIM+ UDE is
 
-HIM+ is a native Electron desktop application for Windows x64, not a VS Code fork.
+HIM+ UDE (Unified Development Environment) is a native Electron desktop application for Windows x64, not a VS Code fork.
 It combines two modes in one window:
 
 - **Agent Mode** — Mission Control for multiple concurrent agent sessions, with
@@ -25,8 +25,8 @@ configuration stay on your machine; there is no HIM+ account or HIM+ cloud.
 
 The desktop app is the primary product. It has **no VS Code extension host or
 marketplace**. The repository also contains a VS Code extension and a prebuilt
-HIM+ Code compatibility distribution; see
-[HIM+ Code and the VS Code extension](#him-code-and-experimental-editions).
+HIM+ IDE (formerly HIM+ Code) compatibility distribution; see
+[HIM+ IDE and the VS Code extension](#him-ide-and-the-vs-code-extension).
 
 ## Highlights
 
@@ -410,13 +410,13 @@ For a first session in an untrusted repository: keep **Review** mode (default),
 use a spend-limited API key, and leave "Restrict file access to the workspace"
 enabled.
 
-## HIM+ Code and the VS Code extension
+## HIM+ IDE and the VS Code extension
 
-The **HIM+ desktop app is the primary product**. It is self-contained and does
+The **HIM+ UDE desktop app is the primary product**. It is self-contained and does
 not run arbitrary VS Code extensions. The repository also contains compatibility
-efforts; none is required to use HIM+:
+efforts; none is required to use HIM+ UDE:
 
-- **HIM+ Code** — a compatibility distribution built on VSCodium/Code OSS, with
+- **HIM+ IDE** (formerly HIM+ Code) — a compatibility distribution built on VSCodium/Code OSS, with
   a real extension host and Open VSX extensions (the Microsoft Marketplace is not
   included). A prebuilt copy exists under `release/HIM+Code-win32-x64/` in this
   checkout. The Code OSS build itself is not produced by this repository, but
@@ -446,9 +446,9 @@ efforts; none is required to use HIM+:
 - **`theia/`** — an earlier Theia experiment. Only a cached npm directory
   remains; it is not built, packaged, or supported.
 
-The VS Code extension and HIM+ Code are compatibility paths rather than the
+The VS Code extension and HIM+ IDE are compatibility paths rather than the
 desktop workbench. Features, APIs, and packaging may change or be removed. Main
-development happens in the desktop app.
+development happens in the HIM+ UDE desktop app.
 
 ## Repository layout
 
@@ -458,7 +458,7 @@ development happens in the desktop app.
 | `shared/` | Shared TypeScript types and ACP protocol types used by both processes. |
 | `src/` | React renderer: Agent Mode, IDE Mode, Monaco integration, settings, stores, themes. |
 | `tests/` | `node:test` suites plus mock ACP/Copilot/FIM/LSP/MCP/extension servers and fixtures. |
-| `scripts/` | Build, packaging, icon, theme, HIM+ Code install, and shortcut scripts. |
+| `scripts/` | Build, packaging, icon, theme, HIM+ IDE install, and shortcut scripts. |
 | `vscode-extension/` | HIM+ VS Code extension source, themes, and VSIX outputs. |
 | `theia/` | Abandoned Theia experiment (cache only; not built). |
 | `public/`, `build/` | Brand assets and icon inputs. |
@@ -488,15 +488,15 @@ an optional binary or package is absent. On Node 22, set
 `NODE_OPTIONS=--experimental-strip-types` if your Node build does not strip
 TypeScript types by default (the CI workflow does this).
 
-### VS Code extension and HIM+ Code
+### VS Code extension and HIM+ IDE
 
 ```sh
 npm run package:vsix     # bundles the extension + webview and writes the .vsix
-npm run install:himcode  # brands a HIM+ Code build and installs the .vsix into it
+npm run install:himcode  # brands a HIM+ IDE build and installs the .vsix into it
 ```
 
 `package:vsix` uses the repository's own packager, not `vsce`. The extension and
-HIM+ Code themes are generated from `src/lib/themes.ts` with
+HIM+ IDE themes are generated from `src/lib/themes.ts` with
 `node scripts/build-him-vscode-themes.mjs`. See
 [vscode-extension/](vscode-extension/) for the extension source and its README.
 
@@ -542,13 +542,14 @@ trusted just because it carries the HIM+ name.
 - **Windows x64 only.** macOS and Linux are not built or tested.
 - **No VS Code extension ecosystem in the desktop app.** The desktop editor is
   Monaco-based; it does not host VS Code extensions or the Microsoft
-  Marketplace. HIM+ Code is the compatibility path, not the primary product, and
+  Marketplace. HIM+ IDE is the compatibility path, not the primary product, and
   its Code OSS base is not built from this repository.
 - **Shell commands are not OS-sandboxed.** Approval presets and file-tool
   containment are not a substitute for an OS sandbox. Run untrusted code with
   care.
 - **Debugging depends on an adapter you install.** Python needs `debugpy`, Go
-  needs Delve, Rust/C/C++ need codelldb, and any other language needs a custom
+  needs Delve, C/C++ use `gdb -i=dap` (MinGW/MSYS2) or `codelldb` (with automatic
+  debug compilation to temp), Rust needs `codelldb`, and any other language needs a custom
   `adapterCommand` in `.him/launch.json`. Only the Python path is exercised by
   the automated tests; the other adapters are wired and guarded but not
   integration-tested here.

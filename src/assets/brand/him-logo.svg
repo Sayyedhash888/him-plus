@@ -23,8 +23,9 @@
 
   <text x="220" y="122" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, sans-serif" font-size="78" font-weight="900" letter-spacing="-2" fill="#FFFFFF">HIM</text>
   <text x="375" y="122" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, sans-serif" font-size="78" font-weight="900" fill="#71717A">+</text>
+  <text x="434" y="122" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, sans-serif" font-size="32" font-weight="800" letter-spacing="2" fill="#71717A">UDE</text>
 
-  <text x="226" y="154" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, sans-serif" font-size="11" font-weight="700" letter-spacing="4.5" fill="#71717A">INTEGRATED DEVELOPMENT ENVIRONMENT</text>
+  <text x="226" y="154" font-family="system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, sans-serif" font-size="11" font-weight="700" letter-spacing="4.5" fill="#71717A">UNIFIED DEVELOPMENT ENVIRONMENT</text>
 
   <rect x="585" y="144" width="6" height="12" fill="#FFFFFF">
     <animate attributeName="opacity" values="1;0;1" dur="1.2s" repeatCount="indefinite" />

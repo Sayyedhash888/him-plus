@@ -63,11 +63,11 @@ fs.writeFileSync(
   JSON.stringify(
     {
       name: 'him-plus',
-      productName: 'HIM+',
+      productName: 'HIM+ UDE',
       version: rootPkg.version || '0.2.0',
-      description: 'HIM+ — Integrated development environment with AI agents.',
+      description: 'HIM+ UDE — Unified development environment with AI agents.',
       main: 'dist-electron/main.cjs',
-      author: 'HIM+',
+      author: 'HIM+ UDE',
     },
     null,
     2,

@@ -11,6 +11,7 @@ import type {
   DebugStartResult,
 } from '../shared/types';
 import { DapClient } from './dapClient';
+import { compileCppForDebug } from './cppRun';
 import { NO_ACTIVE_FILE_ERROR, resolveDebugAdapter } from './debugAdapter';
 import type { DebugAdapterLaunchConfig } from './debugAdapter';
 
@@ -137,6 +138,17 @@ export async function startDebugSession(
   }
   const { adapterId, adapterLabel, spawnCmd, spawnArgs, installHint } = resolved;
 
+  let program = launchCfg?.program
+    ? resolveInside(request.workspace, launchCfg.program)
+    : filePath;
+  if (!launchCfg?.program && (ext === '.c' || ext === '.cpp')) {
+    const compiled = await compileCppForDebug(filePath);
+    if (!compiled.ok) {
+      return { ok: false, error: compiled.error };
+    }
+    program = compiled.program;
+  }
+
   const cwd = launchCfg?.cwd
     ? resolveInside(request.workspace, launchCfg.cwd)
     : request.workspace || path.dirname(filePath);
@@ -197,7 +209,7 @@ export async function startDebugSession(
   try {
     await client.request('initialize', {
       clientID: 'him-plus',
-      clientName: 'HIM+',
+      clientName: 'HIM+ UDE',
       adapterID: adapterId,
       pathFormat: 'path',
       linesStartAt1: true,
@@ -208,14 +220,15 @@ export async function startDebugSession(
     // The DAP launch response is only sent after configurationDone, so do not
     // block on it before setting breakpoints.
     const launchResponse = client.request('launch', {
-      name: launchCfg?.name || `HIM+ ${adapterId}`,
+      name: launchCfg?.name || `HIM+ UDE ${adapterId}`,
       type: adapterId,
       request: launchCfg?.request || 'launch',
-      program: launchCfg?.program ? resolveInside(request.workspace, launchCfg.program) : filePath,
+      program,
       cwd,
       console: 'internalConsole',
       justMyCode: launchCfg?.justMyCode ?? request.justMyCode !== false,
       stopOnEntry: false,
+      stopAtBeginningOfMainSubprogram: false,
       env: launchCfg?.env || {},
       args: launchCfg?.args || [],
       pathMappings: [],

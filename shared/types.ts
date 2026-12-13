@@ -165,8 +165,10 @@ export interface AcpHealthResult {
 
 export interface AppPrefs {
   mode: Mode;
-  /** Hide Mission Control / Agent mode and keep HIM+ in pure IDE mode. */
+  /** Hide Mission Control / Agent mode and keep HIM+ UDE in pure IDE mode. */
   disableAgentMode?: boolean;
+  /** Delay in ms before automatically saving edited files (0 or omitted = off). */
+  autoSaveDelayMs?: number;
   minimap: boolean;
   theme: string;
   keyboardSound: boolean;

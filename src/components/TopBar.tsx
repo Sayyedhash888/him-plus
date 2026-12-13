@@ -71,7 +71,7 @@ export function TopBar() {
       <div className="flex min-w-0 items-center gap-2.5">
         <div
           className="flex select-none items-center pl-1"
-          title="HIM+ — Integrated development environment"
+          title="HIM+ UDE — Unified development environment"
         >
           <BrandLockup size={26} />
         </div>

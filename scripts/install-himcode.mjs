@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Prepares a portable HIM+ Code build for use.
+ * Prepares a portable HIM+ IDE (formerly HIM+ Code) build for use.
  *
  * Two jobs, both idempotent:
  *
@@ -12,7 +12,7 @@
  *      gallery, the API proposal allowlists — exactly as shipped.
  *
  *      `updateUrl` is deliberately cleared: with it, "Check for Updates" would
- *      resolve against VSCodium's release channel and offer to replace HIM+ Code
+ *      resolve against VSCodium's release channel and offer to replace HIM+ IDE
  *      with an unbranded VSCodium build. An empty value makes the update service
  *      disable itself, which is the honest state for a build with no channel.
  *
@@ -48,17 +48,17 @@ const EXTENSION_ID = 'himplus.him-plus';
  * future upstream rebuild does not silently lose gallery or API configuration.
  */
 const BRANDING = {
-  nameShort: 'HIM+ Code',
-  nameLong: 'HIM+ Code',
+  nameShort: 'HIM+ IDE',
+  nameLong: 'HIM+ IDE',
   applicationName: 'himcode',
   dataFolderName: '.himcode',
   sharedDataFolderName: '.himcode-shared',
   win32MutexName: 'himcode',
-  win32DirName: 'HIM+ Code',
-  win32NameVersion: 'HIM+ Code',
+  win32DirName: 'HIM+ IDE',
+  win32NameVersion: 'HIM+ IDE',
   win32RegValueName: 'HIMPlusCode',
   win32AppUserModelId: 'HIMPlus.Code',
-  win32ShellNameShort: 'HIM+ Code',
+  win32ShellNameShort: 'HIM+ IDE',
   win32AppId: '{{9C4B2E71-5A3D-4F86-B0C7-1D2E3F4A5B60}',
   win32UserAppId: '{{6E1F0A94-7C2B-4D53-9A68-0B3C4D5E6F71}',
   win32TunnelServiceMutex: 'himcode-tunnelservice',
@@ -92,7 +92,7 @@ function writeJson(file, value, hadBom) {
   fs.writeFileSync(file, `${hadBom ? '\uFEFF' : ''}${JSON.stringify(value, null, 1)}\n`, 'utf8');
 }
 
-if (!fs.existsSync(target)) fail(`HIM+ Code build not found: ${target}`);
+if (!fs.existsSync(target)) fail(`HIM+ IDE build not found: ${target}`);
 if (!fs.existsSync(productFile)) fail(`product.json not found: ${productFile}`);
 if (!fs.existsSync(extensionsDir)) fail(`extensions directory not found: ${extensionsDir}`);
 
@@ -241,5 +241,5 @@ function normalizeUserSettings() {
 if (!flag('--no-branding')) applyBranding();
 normalizeUserSettings();
 installExtension();
-console.log(`\nHIM+ Code is ready: ${target}`);
+console.log(`\nHIM+ IDE is ready: ${target}`);
 console.log('Start it to pick up the branding and the new extension.');

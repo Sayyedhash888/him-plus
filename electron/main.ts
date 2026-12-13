@@ -99,7 +99,7 @@ function registerAppIpc(): void {
   ipcMain.handle('dialog:confirm', async (_event, options: ConfirmOptions) => {
     const result = await dialog.showMessageBox(mainWindow!, {
       type: options.danger ? 'warning' : 'question',
-      title: options.title || 'HIM+',
+      title: options.title || 'HIM+ UDE',
       message: options.message,
       detail: options.detail,
       buttons: [options.confirmLabel || 'Confirm', 'Cancel'],
@@ -178,7 +178,7 @@ function createWindow(): void {
     show: false,
     frame: false,
     backgroundColor: getTheme(configStore.load().prefs.theme).colors.ink900,
-    title: 'HIM+',
+    title: 'HIM+ UDE',
     icon: path.join(__dirname, 'icon.png'),
     webPreferences: {
       preload: path.join(__dirname, 'preload.cjs'),

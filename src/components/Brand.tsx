@@ -6,7 +6,7 @@ export { markUrl, logoUrl };
 export function BrandMark({
   size = 24,
   className,
-  alt = 'HIM+',
+  alt = 'HIM+ UDE',
 }: {
   size?: number;
   className?: string;
@@ -42,10 +42,13 @@ export function BrandWordmark({
     <span className={`flex flex-col select-none ${className || ''}`}>
       <span className="font-sans font-black leading-none tracking-[-0.055em] text-mist-bright">
         HIM<span className="font-black text-mist-faint">+</span>
+        <span className="ml-1 font-mono text-[9px] font-bold tracking-[0.06em] text-mist-faint">
+          UDE
+        </span>
       </span>
       {tagline && (
         <span className="mt-1 font-mono text-[8px] font-semibold uppercase leading-none tracking-[0.22em] text-mist-faint">
-          Integrated development environment
+          Unified development environment
         </span>
       )}
     </span>
@@ -71,7 +74,7 @@ export function BrandBanner({ className }: { className?: string }) {
   return (
     <img
       src={logoUrl}
-      alt="HIM+ — Integrated Development Environment"
+      alt="HIM+ UDE — Unified Development Environment"
       draggable={false}
       className={`block h-auto select-none ${className || ''}`}
     />

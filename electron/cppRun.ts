@@ -155,6 +155,110 @@ export function checkCppSyntax(
   });
 }
 
+export async function compileCppForDebug(
+  filePath: string,
+): Promise<{ ok: true; program: string } | { ok: false; error: string }> {
+  if (typeof filePath !== 'string' || !filePath.trim()) {
+    return { ok: false, error: 'Open a C or C++ file first.' };
+  }
+  const toolchain = detectCppToolchain();
+  if (!toolchain) {
+    return {
+      ok: false,
+      error: 'No C/C++ compiler found on PATH. Install MinGW/MSYS2 g++ or LLVM clang++.',
+    };
+  }
+  if (toolchain.kind === 'msvc') {
+    return {
+      ok: false,
+      error: 'Debugging auto-compiled C/C++ requires g++ or clang++ with GDB/CodeLLDB on PATH.',
+    };
+  }
+  const extension = path.extname(filePath);
+  const isC = extension.toLowerCase() === '.c';
+  const compiler =
+    toolchain.kind === 'gnu'
+      ? isC
+        ? 'gcc'
+        : 'g++'
+      : isC
+        ? 'clang'
+        : 'clang++';
+  const std = isC ? 'c17' : 'c++20';
+  const digest = crypto.createHash('sha1').update(filePath).digest('hex').slice(0, 12);
+  const binDir = path.join(app.getPath('temp'), 'him-cpp-bin');
+  fs.mkdirSync(binDir, { recursive: true });
+  const output = path.join(binDir, `${path.basename(filePath, extension)}-debug-${digest}.exe`);
+
+  const dir = path.dirname(filePath);
+  const sourceText = fs.readFileSync(filePath, 'utf8');
+  const detectedLibs = detectGameLibsFromSource(sourceText);
+  const gameCfg = readGameDevConfig(dir);
+  const incFlags = (gameCfg?.includeDirs || []).flatMap((inc) => ['-I', inc]);
+  const libDirFlags = (gameCfg?.libDirs || []).flatMap((libDir) => ['-L', libDir]);
+  const linkerFlags = [
+    ...linkerFlagsForGameLibs(detectedLibs, toolchain.kind),
+    ...(gameCfg?.libs || []).map((lib) => (lib.startsWith('-l') ? lib : `-l${lib}`)),
+  ];
+
+  const args = [
+    `-std=${std}`,
+    '-g',
+    '-O0',
+    filePath,
+    '-o',
+    output,
+    '-I',
+    dir,
+    ...incFlags,
+    ...libDirFlags,
+    ...linkerFlags,
+  ];
+
+  return new Promise((resolve) => {
+    let stderr = '';
+    let settled = false;
+    const finish = (code: number | null) => {
+      if (settled) return;
+      settled = true;
+      if (code === 0 && fs.existsSync(output)) {
+        resolve({ ok: true, program: output });
+      } else {
+        resolve({
+          ok: false,
+          error: stderr.trim() || `Compilation failed for ${path.basename(filePath)}.`,
+        });
+      }
+    };
+    const child = spawn(compiler, args, {
+      cwd: dir,
+      windowsHide: true,
+      stdio: ['ignore', 'ignore', 'pipe'],
+    });
+    const timer = setTimeout(() => {
+      try {
+        child.kill();
+      } catch {
+        // ignore
+      }
+      finish(1);
+    }, 30_000);
+    child.stderr?.setEncoding('utf8');
+    child.stderr?.on('data', (chunk: string) => {
+      if (stderr.length < 32_000) stderr += chunk;
+    });
+    child.on('error', (error: Error) => {
+      clearTimeout(timer);
+      stderr = error.message;
+      finish(1);
+    });
+    child.on('close', (code) => {
+      clearTimeout(timer);
+      finish(code);
+    });
+  });
+}
+
 export function registerCppIpc(): void {
   ipcMain.handle('cpp:prepareRun', (_event, filePath: string) => prepareCppRun(filePath));
   ipcMain.handle(

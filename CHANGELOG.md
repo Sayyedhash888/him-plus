@@ -9,6 +9,22 @@ rather than a stable API commitment.
 
 ## [Unreleased]
 
+## [0.3.4] - 2026-12-13
+
+### Added
+
+- **Branding update — HIM+ UDE & HIM+ IDE:** Rebranded the primary workbench to
+  **HIM+ UDE (Unified Development Environment)** across the header, window title,
+  About page, shortcuts (`HIM+ UDE.lnk`), and Windows Explorer context menu
+  (`Open with HIM+ UDE`), and renamed the companion VSCodium distribution (`HIM+ Code`)
+  to **HIM+ IDE**.
+- **Configurable Auto Save (ms):** Added an **Auto Save** toggle under Settings →
+  Appearance & editor with presets (`250 ms`–`5000 ms`) and custom millisecond
+  delay (`100`–`300000 ms`) to automatically persist edits after typing pauses.
+- **C/C++ Debugging via GDB DAP (`gdb -i=dap`):** Added automatic GDB DAP
+  support for `.c` and `.cpp` files when `codelldb` is not on `PATH`, plus automatic
+  debug compilation (`-g -O0`) into `%TEMP%\him-cpp-bin`.
+
 ## [0.3.3] - 2026-12-13
 
 ### Added

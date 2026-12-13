@@ -32,6 +32,12 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import {
+  DEFAULT_AUTO_SAVE_MS,
+  MAX_AUTO_SAVE_MS,
+  MIN_AUTO_SAVE_MS,
+  normalizeAutoSaveDelayMs,
+} from '@shared/autoSave';
 import type {
   AcpRegistryEntry,
   CopilotStatus,
@@ -860,8 +866,8 @@ export function SettingsModal() {
       subtitle: 'Themes apply instantly across the workbench, Monaco and the terminal.',
     },
     about: {
-      title: 'About HIM+',
-      subtitle: 'A lightweight, AI-first workbench for code and agents.',
+      title: 'About HIM+ UDE',
+      subtitle: 'A lightweight, AI-first unified development environment for code and agents.',
     },
   };
 
@@ -2157,14 +2163,69 @@ export function SettingsModal() {
                       />
                     </div>
                   </div>
+                  <div className="rounded-lg border border-line bg-ink-850/50 px-4 py-3">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <div className="text-[11.5px] font-medium text-mist-bright">
+                          Auto Save
+                        </div>
+                        <div className="mt-0.5 max-w-[460px] text-[9.5px] leading-relaxed text-mist-faint">
+                          Automatically save modified files after typing pauses for X milliseconds so
+                          progress is never lost.
+                        </div>
+                      </div>
+                      <Toggle
+                        checked={(config?.prefs.autoSaveDelayMs || 0) > 0}
+                        onChange={(checked) => {
+                          setPrefs({
+                            autoSaveDelayMs: checked ? DEFAULT_AUTO_SAVE_MS : 0,
+                          });
+                        }}
+                        label="Toggle Auto Save"
+                      />
+                    </div>
+                    {(config?.prefs.autoSaveDelayMs || 0) > 0 && (
+                      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-line/70 pt-2.5">
+                        <div className="flex items-center gap-1">
+                          <span className="mr-1 text-[9.5px] text-mist-faint">Delay:</span>
+                          {[250, 500, 1000, 2000, 5000].map((ms) => {
+                            const activeDelay = (config?.prefs.autoSaveDelayMs || 0) === ms;
+                            return (
+                              <button
+                                key={ms}
+                                type="button"
+                                onClick={() => setPrefs({ autoSaveDelayMs: ms })}
+                                className={cn(
+                                  'rounded border px-1.5 py-0.5 font-mono text-[9px] transition-colors',
+                                  activeDelay
+                                    ? 'border-accent/50 bg-accent/15 text-accent-soft'
+                                    : 'border-line bg-ink-800 text-mist-faint hover:text-mist',
+                                )}
+                              >
+                                {ms}ms
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <label className="flex items-center gap-1.5 text-[9.5px] text-mist-faint">
+                          <span>Custom</span>
+                          <AutoSaveDelayInput
+                            value={config?.prefs.autoSaveDelayMs || DEFAULT_AUTO_SAVE_MS}
+                            onCommit={(nextMs) => setPrefs({ autoSaveDelayMs: nextMs })}
+                          />
+                          <span className="font-mono text-[9px] text-mist-ghost">ms</span>
+                        </label>
+                      </div>
+                    )}
+                  </div>
                   <div className="flex items-center justify-between rounded-lg border border-line bg-ink-850/50 px-4 py-3">
                     <div>
                       <div className="text-[11.5px] font-medium text-mist-bright">
                         Disable Agent mode
                       </div>
                       <div className="mt-0.5 max-w-[460px] text-[9.5px] leading-relaxed text-mist-faint">
-                        Hide Agent mode and the IDE AI chat panel, keeping HIM+ in pure code-editor
-                        IDE mode.
+                        Hide Agent mode and the IDE AI chat panel, keeping HIM+ UDE in pure
+                        code-editor IDE mode.
                       </div>
                     </div>
                     <Toggle
@@ -2268,16 +2329,16 @@ export function SettingsModal() {
                 <BrandBanner className="w-full max-w-[380px] rounded-xl border border-line shadow-inset" />
                 <div className="mt-3 flex items-center gap-2 text-[9.5px] text-mist-faint">
                   <span className="font-mono text-[9px] text-mist-faint">
-                    Version {appInfo?.version || '0.3.3'}
+                    Version {appInfo?.version || '0.3.4'}
                     {appInfo ? (appInfo.packaged ? ' · packaged' : ' · dev') : ''}
                   </span>
                   <span className="text-line">·</span>
-                  <span>Integrated development environment</span>
+                  <span>Unified development environment</span>
                 </div>
                 <p className="mt-4 max-w-[520px] text-[10.5px] leading-relaxed text-mist-faint">
-                  HIM+ is a desktop code environment with two synchronized surfaces: Mission
-                  Control for autonomous coding agents, and a fast IDE with inline AI edits. Bring
-                  your own OpenAI-compatible models; nothing routes through a HIM+ server.
+                  HIM+ UDE (Unified Development Environment) combines Mission Control for autonomous
+                  coding agents and a fast IDE with inline AI edits in one desktop environment.
+                  Bring your own OpenAI-compatible models; nothing routes through a HIM+ server.
                 </p>
                 <p className="mt-2 max-w-[520px] text-[10px] leading-relaxed text-mist-ghost">
                   Conversations are persisted locally in SQLite. Every agent can search prior
@@ -2463,6 +2524,46 @@ export function SettingsModal() {
         </div>
       </Modal>
     </>
+  );
+}
+
+function AutoSaveDelayInput({
+  value,
+  onCommit,
+}: {
+  value: number;
+  onCommit(nextMs: number): void;
+}) {
+  const [draft, setDraft] = useState(String(value));
+
+  useEffect(() => {
+    setDraft(String(value));
+  }, [value]);
+
+  const commit = () => {
+    const parsed = Number(draft);
+    const next = Number.isFinite(parsed) && parsed > 0 ? normalizeAutoSaveDelayMs(parsed) : value;
+    setDraft(String(next));
+    if (next !== value) onCommit(next);
+  };
+
+  return (
+    <input
+      type="number"
+      min={MIN_AUTO_SAVE_MS}
+      max={MAX_AUTO_SAVE_MS}
+      step={100}
+      value={draft}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={commit}
+      onKeyDown={(event) => {
+        if (event.key === 'Enter') {
+          commit();
+          (event.target as HTMLInputElement).blur();
+        }
+      }}
+      className="h-6 w-[76px] rounded border border-line bg-ink-900 px-2 font-mono text-[9.5px] text-mist-bright outline-none focus:border-accent/60"
+    />
   );
 }
 

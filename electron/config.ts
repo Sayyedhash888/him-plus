@@ -1,6 +1,7 @@
 import { app, safeStorage } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
+import { normalizeAutoSaveDelayMs } from '../shared/autoSave';
 import type {
   AcpAgentProfile,
   AppConfig,
@@ -18,6 +19,7 @@ export function defaultConfig(): AppConfig {
     prefs: {
       mode: 'agent',
       disableAgentMode: false,
+      autoSaveDelayMs: 0,
       minimap: true,
       theme: 'onyx',
       keyboardSound: true,
@@ -268,6 +270,7 @@ export function normalizeConfig(raw: unknown): AppConfig {
     prefs: {
       mode: prefsRaw.disableAgentMode === true || prefsRaw.mode === 'ide' ? 'ide' : 'agent',
       disableAgentMode: prefsRaw.disableAgentMode === true,
+      autoSaveDelayMs: normalizeAutoSaveDelayMs(prefsRaw.autoSaveDelayMs),
       minimap: prefsRaw.minimap !== false,
       theme:
         typeof prefsRaw.theme === 'string' && prefsRaw.theme.trim()

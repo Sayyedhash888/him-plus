@@ -87,7 +87,7 @@ test('the installer rewrites the VSCodium identity and installs the extension', 
     string,
     string
   >;
-  assert.equal(product.nameShort, 'HIM+ Code');
+  assert.equal(product.nameShort, 'HIM+ IDE');
   assert.equal(product.applicationName, 'himcode');
   assert.equal(product.tunnelApplicationName, 'himcode-tunnel');
   assert.equal(product.darwinBundleIdentifier, 'com.himplus.code');
@@ -147,7 +147,7 @@ test('the installer rewrites the VSCodium identity and installs the extension', 
   fs.rmSync(target, { recursive: true, force: true });
 });
 
-test('the installer refuses a directory that is not a HIM+ Code build', () => {
+test('the installer refuses a directory that is not a HIM+ IDE build', () => {
   const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'himcode-empty-'));
   const result = install(empty);
   assert.equal(result.ok, false);

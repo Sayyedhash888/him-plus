@@ -119,8 +119,25 @@ for (const ext of ['.rs', '.c', '.cpp']) {
     assert.deepEqual(adapter.spawnArgs, []);
     assert.equal(adapter.installHint, 'install codelldb on PATH or configure .him/launch.json.');
   });
+}
 
-  test(`${ext} without codelldb returns the codelldb install-hint error`, () => {
+for (const ext of ['.c', '.cpp']) {
+  test(`${ext} falls back to gdb DAP when codelldb is absent and gdb is on PATH`, () => {
+    const adapter = expectAdapter(
+      resolveDebugAdapter({
+        ext,
+        launchCfg: null,
+        pythonAvailable: false,
+        commandOnPath: pathWith('gdb'),
+      }),
+    );
+    assert.equal(adapter.adapterId, 'gdb');
+    assert.equal(adapter.adapterLabel, 'gdb');
+    assert.equal(adapter.spawnCmd, 'gdb');
+    assert.deepEqual(adapter.spawnArgs, ['-q', '-i=dap']);
+  });
+
+  test(`${ext} without codelldb or gdb returns a clear install-hint error`, () => {
     const error = expectError(
       resolveDebugAdapter({
         ext,
@@ -129,10 +146,23 @@ for (const ext of ['.rs', '.c', '.cpp']) {
         commandOnPath: pathWith(),
       }),
     );
-    assert.match(error, /codelldb is not on PATH/);
-    assert.match(error, /install codelldb on PATH or configure \.him\/launch\.json\./);
+    assert.match(error, /Neither codelldb nor gdb is on PATH/);
+    assert.match(error, /\.him\/launch\.json/);
   });
 }
+
+test('.rs without codelldb returns the codelldb install-hint error', () => {
+  const error = expectError(
+    resolveDebugAdapter({
+      ext: '.rs',
+      launchCfg: null,
+      pythonAvailable: false,
+      commandOnPath: pathWith(),
+    }),
+  );
+  assert.match(error, /codelldb is not on PATH/);
+  assert.match(error, /install codelldb on PATH or configure \.him\/launch\.json\./);
+});
 
 test('a custom adapterCommand that is NOT on PATH is rejected before spawn', () => {
   const launchCfg: DebugAdapterLaunchConfig = {
@@ -199,7 +229,7 @@ test('an unsupported extension returns the no-preset error', () => {
     }),
   );
   assert.match(error, /No built-in DAP preset for "\.ts"/);
-  assert.match(error, /\.py \(debugpy\), \.go \(dlv\), \.rs\/\.c\/\.cpp \(codelldb\)/);
+  assert.match(error, /\.py \(debugpy\), \.go \(dlv\), \.c\/\.cpp \(gdb\/codelldb\), \.rs \(codelldb\)/);
 });
 
 test('a launch.json without adapterCommand falls through to the extension presets', () => {

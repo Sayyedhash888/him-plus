@@ -89,7 +89,7 @@ function BootSplash() {
       </div>
       <div className="relative flex items-center justify-between px-4 pb-3 font-mono text-[8px] uppercase tracking-[0.18em] text-mist-ghost">
         <span>Local · BYOK</span>
-        <span>v0.3.3</span>
+        <span>v0.3.4</span>
       </div>
     </div>
   );

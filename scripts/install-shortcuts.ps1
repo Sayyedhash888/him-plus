@@ -13,12 +13,16 @@ $desktop = [Environment]::GetFolderPath('Desktop')
 $shell = New-Object -ComObject WScript.Shell
 
 foreach ($directory in @($programs, $desktop)) {
-  $shortcutPath = Join-Path $directory 'HIM+.lnk'
+  $legacyShortcut = Join-Path $directory 'HIM+.lnk'
+  if (Test-Path -LiteralPath $legacyShortcut) {
+    Remove-Item -LiteralPath $legacyShortcut -Force -ErrorAction SilentlyContinue
+  }
+  $shortcutPath = Join-Path $directory 'HIM+ UDE.lnk'
   $shortcut = $shell.CreateShortcut($shortcutPath)
   $shortcut.TargetPath = $target
   $shortcut.WorkingDirectory = Split-Path -Parent $target
   $shortcut.IconLocation = "$icon,0"
-  $shortcut.Description = 'HIM+ - Integrated Development Environment'
+  $shortcut.Description = 'HIM+ UDE - Unified Development Environment'
   $shortcut.Save()
   Write-Output "Shortcut: $shortcutPath"
 }
@@ -36,7 +40,7 @@ $contextMenus = @(
 foreach ($entry in $contextMenus) {
   $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($entry.SubKey, $true)
   try {
-    $key.SetValue('', 'Open with HIM+')
+    $key.SetValue('', 'Open with HIM+ UDE')
     if (Test-Path -LiteralPath $icon) {
       $key.SetValue('Icon', "`"$icon`"")
     }

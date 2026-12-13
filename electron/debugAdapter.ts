@@ -82,7 +82,26 @@ export function resolveDebugAdapter(
     if (!commandOnPath('dlv')) {
       return { error: `Delve (dlv) is not on PATH — ${installHint}` };
     }
-  } else if (ext === '.rs' || ext === '.c' || ext === '.cpp') {
+  } else if (ext === '.c' || ext === '.cpp') {
+    if (commandOnPath('codelldb')) {
+      adapterId = 'lldb';
+      adapterLabel = 'codelldb';
+      spawnCmd = 'codelldb';
+      spawnArgs = [];
+      installHint = 'install codelldb on PATH or configure .him/launch.json.';
+    } else if (commandOnPath('gdb')) {
+      adapterId = 'gdb';
+      adapterLabel = 'gdb';
+      spawnCmd = 'gdb';
+      spawnArgs = ['-q', '-i=dap'];
+      installHint = 'install gdb (MinGW/MSYS2) or codelldb on PATH, or configure .him/launch.json.';
+    } else {
+      return {
+        error:
+          'Neither codelldb nor gdb is on PATH — install gdb (MinGW/MSYS2) or codelldb on PATH, or configure .him/launch.json.',
+      };
+    }
+  } else if (ext === '.rs') {
     adapterId = 'lldb';
     adapterLabel = 'codelldb';
     spawnCmd = 'codelldb';
@@ -93,7 +112,7 @@ export function resolveDebugAdapter(
     }
   } else {
     return {
-      error: `No built-in DAP preset for "${ext || 'this file'}". Supported: .py (debugpy), .go (dlv), .rs/.c/.cpp (codelldb), or custom .him/launch.json.`,
+      error: `No built-in DAP preset for "${ext || 'this file'}". Supported: .py (debugpy), .go (dlv), .c/.cpp (gdb/codelldb), .rs (codelldb), or custom .him/launch.json.`,
     };
   }
 

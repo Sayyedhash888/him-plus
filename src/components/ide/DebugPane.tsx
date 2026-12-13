@@ -369,7 +369,7 @@ export function DebugPane() {
           <div className="mt-4 flex flex-col items-center gap-1.5 px-3 text-center">
             <Bug size={15} className="text-mist-faint" />
             <span className="text-[9px] leading-relaxed text-mist-ghost">
-              Supports Python (debugpy), Go (dlv), Rust/C/C++ (codelldb), or custom .him/launch.json. Open a file, set
+              Supports Python (debugpy), Go (dlv), C/C++ (gdb / codelldb), Rust (codelldb), or custom .him/launch.json. Open a file, set
               breakpoints, then press F5.
             </span>
           </div>
