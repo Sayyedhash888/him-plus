@@ -12,6 +12,7 @@ import { registerLlmIpc } from './llm';
 import { registerShellIpc, killAllBackgroundProcesses } from './shell';
 import { disposeAllPtys, registerPtyIpc } from './pty';
 import { registerCppIpc } from './cppRun';
+import { registerGameDevIpc } from './gameDev';
 import { disposeAllNotebooks, registerNotebookIpc } from './nb';
 import { disposeDebugSession, registerDebugIpc } from './debug';
 import { disposeCopilotSession, registerCopilotIpc } from './copilot';
@@ -150,6 +151,7 @@ function registerFeatureIpc(): void {
   registerLspIpc();
   registerPtyIpc();
   registerCppIpc();
+  registerGameDevIpc();
   registerNotebookIpc();
   registerDebugIpc();
   registerCopilotIpc();

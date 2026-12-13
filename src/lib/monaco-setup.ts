@@ -234,4 +234,179 @@ try {
   console.warn('[monaco] language service setup failed', error);
 }
 
+// Register lightweight syntax highlighters for game dev shaders, GDScript, and CMake.
+function registerGameLanguages(): void {
+  const registered = new Set(monaco.languages.getLanguages().map((l) => l.id));
+
+  const registerCStyleShader = (id: string, keywords: string[], types: string[]) => {
+    if (registered.has(id)) return;
+    monaco.languages.register({ id });
+    monaco.languages.setMonarchTokensProvider(id, {
+      keywords,
+      typeKeywords: types,
+      tokenizer: {
+        root: [
+          [/\/\/.*$/, 'comment'],
+          [/\/\*/, 'comment', '@comment'],
+          [/#\s*[a-zA-Z_]+/, 'metatag'],
+          [/"([^"\\]|\\.)*"/, 'string'],
+          [/\b\d+(\.\d+)?([eE][+-]?\d+)?[fFhHuU]?\b/, 'number'],
+          [/\b0x[0-9a-fA-F]+[uU]?\b/, 'number.hex'],
+          [
+            /[a-zA-Z_][\w]*/,
+            {
+              cases: {
+                '@keywords': 'keyword',
+                '@typeKeywords': 'type',
+                '@default': 'identifier',
+              },
+            },
+          ],
+          [/[{}()\[\]]/, 'delimiter'],
+          [/[+\-*/%=!<>&|^~?:.,;]/, 'operator'],
+        ],
+        comment: [
+          [/[^\/*]+/, 'comment'],
+          [/\*\//, 'comment', '@pop'],
+          [/[\/*]/, 'comment'],
+        ],
+      },
+    });
+  };
+
+  registerCStyleShader(
+    'glsl',
+    [
+      'in', 'out', 'inout', 'uniform', 'layout', 'location', 'binding', 'set',
+      'const', 'if', 'else', 'for', 'while', 'do', 'switch', 'case', 'default',
+      'break', 'continue', 'return', 'discard', 'struct', 'precision',
+      'highp', 'mediump', 'lowp', 'flat', 'smooth', 'noperspective', 'true', 'false',
+    ],
+    [
+      'void', 'bool', 'int', 'uint', 'float', 'double',
+      'vec2', 'vec3', 'vec4', 'ivec2', 'ivec3', 'ivec4', 'uvec2', 'uvec3', 'uvec4', 'bvec2', 'bvec3', 'bvec4',
+      'mat2', 'mat3', 'mat4', 'mat2x2', 'mat2x3', 'mat2x4', 'mat3x2', 'mat3x3', 'mat3x4', 'mat4x2', 'mat4x3', 'mat4x4',
+      'sampler2D', 'sampler3D', 'samplerCube', 'sampler2DShadow', 'image2D',
+    ],
+  );
+
+  registerCStyleShader(
+    'hlsl',
+    [
+      'cbuffer', 'tbuffer', 'struct', 'register', 'packoffset', 'in', 'out', 'inout',
+      'uniform', 'const', 'static', 'extern', 'if', 'else', 'for', 'while', 'do',
+      'switch', 'case', 'default', 'break', 'continue', 'return', 'discard',
+      'true', 'false', 'Shader', 'Properties', 'SubShader', 'Pass', 'CGPROGRAM', 'ENDCG',
+      'HLSLPROGRAM', 'ENDHLSL',
+    ],
+    [
+      'void', 'bool', 'int', 'uint', 'half', 'float', 'double', 'min16float',
+      'float2', 'float3', 'float4', 'half2', 'half3', 'half4', 'int2', 'int3', 'int4',
+      'uint2', 'uint3', 'uint4', 'float2x2', 'float3x3', 'float4x4',
+      'Texture2D', 'Texture3D', 'TextureCube', 'SamplerState', 'RWTexture2D', 'StructuredBuffer',
+    ],
+  );
+
+  registerCStyleShader(
+    'wgsl',
+    [
+      'fn', 'let', 'var', 'const', 'override', 'struct', 'type', 'alias',
+      'if', 'else', 'for', 'while', 'loop', 'continuing', 'break', 'continue',
+      'switch', 'case', 'default', 'return', 'discard', 'true', 'false',
+      'uniform', 'storage', 'workgroup', 'private', 'function', 'read', 'write', 'read_write',
+    ],
+    [
+      'bool', 'i32', 'u32', 'f32', 'f16',
+      'vec2', 'vec3', 'vec4', 'mat2x2', 'mat3x3', 'mat4x4',
+      'array', 'ptr', 'texture_2d', 'texture_cube', 'sampler', 'atomic',
+    ],
+  );
+
+  if (!registered.has('gdscript')) {
+    monaco.languages.register({ id: 'gdscript' });
+    monaco.languages.setMonarchTokensProvider('gdscript', {
+      keywords: [
+        'func', 'var', 'const', 'enum', 'class', 'class_name', 'extends', 'signal',
+        'static', 'export', '@export', '@onready', '@tool', '@rpc', 'if', 'elif', 'else',
+        'for', 'while', 'match', 'break', 'continue', 'pass', 'return', 'await',
+        'and', 'or', 'not', 'in', 'is', 'as', 'self', 'super', 'true', 'false', 'null',
+        'preload', 'load', 'assert',
+      ],
+      typeKeywords: [
+        'void', 'bool', 'int', 'float', 'String', 'StringName', 'Vector2', 'Vector2i',
+        'Vector3', 'Vector3i', 'Vector4', 'Color', 'Transform2D', 'Transform3D',
+        'Basis', 'Quaternion', 'Rect2', 'AABB', 'Plane', 'Array', 'Dictionary',
+        'Node', 'Node2D', 'Node3D', 'CharacterBody2D', 'CharacterBody3D', 'RigidBody2D', 'RigidBody3D',
+        'Sprite2D', 'Camera2D', 'Camera3D', 'PackedScene', 'Resource', 'Signal', 'Callable',
+      ],
+      tokenizer: {
+        root: [
+          [/#.*$/, 'comment'],
+          [/"""/, 'string', '@tripleDouble'],
+          [/"([^"\\]|\\.)*"/, 'string'],
+          [/'([^'\\]|\\.)*'/, 'string'],
+          [/\b\d+(\.\d+)?([eE][+-]?\d+)?\b/, 'number'],
+          [/\b0x[0-9a-fA-F_]+\b/, 'number.hex'],
+          [/@[a-zA-Z_]\w*/, 'metatag'],
+          [
+            /[a-zA-Z_][\w]*/,
+            {
+              cases: {
+                '@keywords': 'keyword',
+                '@typeKeywords': 'type',
+                '@default': 'identifier',
+              },
+            },
+          ],
+          [/[{}()\[\]]/, 'delimiter'],
+          [/[+\-*/%=!<>&|^~?:.,]/, 'operator'],
+        ],
+        tripleDouble: [
+          [/[^"]+/, 'string'],
+          [/"""/, 'string', '@pop'],
+          [/"/, 'string'],
+        ],
+      },
+    });
+  }
+
+  if (!registered.has('cmake')) {
+    monaco.languages.register({ id: 'cmake' });
+    monaco.languages.setMonarchTokensProvider('cmake', {
+      ignoreCase: true,
+      keywords: [
+        'cmake_minimum_required', 'project', 'add_executable', 'add_library',
+        'target_link_libraries', 'target_include_directories', 'target_compile_definitions',
+        'target_compile_options', 'find_package', 'include', 'include_directories',
+        'set', 'option', 'if', 'elseif', 'else', 'endif', 'foreach', 'endforeach',
+        'function', 'endfunction', 'macro', 'endmacro', 'message', 'file', 'install',
+        'fetchcontent_declare', 'fetchcontent_makeavailable',
+      ],
+      tokenizer: {
+        root: [
+          [/#.*$/, 'comment'],
+          [/"([^"\\]|\\.)*"/, 'string'],
+          [/\$\{[^}]+\}/, 'variable'],
+          [
+            /[a-zA-Z_][\w]*/,
+            {
+              cases: {
+                '@keywords': 'keyword',
+                '@default': 'identifier',
+              },
+            },
+          ],
+          [/[()]/, 'delimiter'],
+        ],
+      },
+    });
+  }
+}
+
+try {
+  registerGameLanguages();
+} catch (error) {
+  console.warn('[monaco] game language registration failed', error);
+}
+
 export { monaco };

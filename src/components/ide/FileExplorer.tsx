@@ -3,6 +3,7 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
+  Columns2,
   Copy,
   ExternalLink,
   FilePlus,
@@ -21,6 +22,13 @@ import {
   resolveExplorerCreateDir,
   type SelectedExplorerEntry,
 } from '../../lib/explorerTarget';
+import {
+  canDropIntoDir,
+  moveDestination,
+  pruneNestedSelections,
+  selectRange,
+  toggleSelection,
+} from '../../lib/explorerSelection';
 import { toast } from '../../store/toast';
 import { openWorkspace } from '../../lib/actions';
 import { Button, ConfirmDialog, IconButton, Modal } from '../ui';
@@ -72,6 +80,7 @@ export function FileExplorer() {
   const closeTab = useEditorStore((state) => state.closeTab);
   const closeTabsUnder = useEditorStore((state) => state.closeTabsUnder);
   const updatePath = useEditorStore((state) => state.updatePath);
+  const updatePathPrefix = useEditorStore((state) => state.updatePathPrefix);
   const [children, setChildren] = useState<Record<string, FileNode[]>>({});
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [loading, setLoading] = useState<Set<string>>(new Set());
@@ -80,10 +89,14 @@ export function FileExplorer() {
   const [dialog, setDialog] = useState<TreeDialog | null>(null);
   const [dialogName, setDialogName] = useState('');
   const [dialogError, setDialogError] = useState<string | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<FileNode | null>(null);
+  const [deleteTargets, setDeleteTargets] = useState<FileNode[] | null>(null);
   const [selectedNode, setSelectedNode] = useState<SelectedExplorerEntry | null>(null);
+  const [selectedPaths, setSelectedPaths] = useState<string[]>([]);
+  const [anchorPath, setAnchorPath] = useState<string | null>(null);
+  const [dropTargetDir, setDropTargetDir] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const expandedRef = useRef(expanded);
+  const dragPathsRef = useRef<string[]>([]);
   useEffect(() => {
     expandedRef.current = expanded;
   }, [expanded]);
@@ -120,6 +133,9 @@ export function FileExplorer() {
     setRootError(null);
     setContextMenu(null);
     setSelectedNode(null);
+    setSelectedPaths([]);
+    setAnchorPath(null);
+    setDropTargetDir(null);
     if (workspace) void loadDir(normalizePath(workspace), true);
   }, [workspace, loadDir]);
 
@@ -170,6 +186,37 @@ export function FileExplorer() {
     }
     return set;
   }, [git]);
+
+  const visibleNodes = useMemo(() => {
+    if (!workspace) return [] as FileNode[];
+    const list: FileNode[] = [];
+    const walk = (dir: string) => {
+      const entries = children[dir];
+      if (!entries) return;
+      for (const entry of entries) {
+        const norm = normalizePath(entry.path);
+        list.push({ ...entry, path: norm });
+        if (entry.isDirectory && expanded.has(norm)) walk(norm);
+      }
+    };
+    walk(normalizePath(workspace));
+    return list;
+  }, [workspace, children, expanded]);
+
+  const visiblePaths = useMemo(() => visibleNodes.map((node) => node.path), [visibleNodes]);
+
+  const nodeByPath = useMemo(() => {
+    const map = new Map<string, FileNode>();
+    for (const node of visibleNodes) {
+      map.set(node.path.toLowerCase(), node);
+    }
+    return map;
+  }, [visibleNodes]);
+
+  const selectedPathSet = useMemo(
+    () => new Set(selectedPaths.map((item) => item.toLowerCase())),
+    [selectedPaths],
+  );
 
   const toggleFolder = (node: FileNode) => {
     const key = normalizePath(node.path);
@@ -229,6 +276,8 @@ export function FileExplorer() {
           });
         }
         setSelectedNode({ path: normalizedTarget, isDirectory: dialog.kind === 'folder' });
+        setSelectedPaths([normalizedTarget]);
+        setAnchorPath(normalizedTarget);
         if (dialog.kind === 'file') void openFile(normalizedTarget);
         toast('success', `${name} created.`, dialog.kind === 'folder' ? 'Folder' : 'File');
       }
@@ -244,34 +293,87 @@ export function FileExplorer() {
   };
 
   const confirmDelete = async () => {
-    if (!deleteTarget) return;
-    const target = deleteTarget;
-    setDeleteTarget(null);
-    try {
-      await him.fs.trash(target.path);
-      if (target.isDirectory) closeTabsUnder(target.path);
-      else closeTab(target.path);
-      setSelectedNode((prev) => {
-        if (!prev) return prev;
-        const deletedLower = normalizePath(target.path).replace(/\/+$/, '').toLowerCase();
-        const prevLower = normalizePath(prev.path).replace(/\/+$/, '').toLowerCase();
-        if (prevLower === deletedLower || prevLower.startsWith(`${deletedLower}/`)) {
-          return null;
-        }
-        return prev;
-      });
+    if (!deleteTargets || deleteTargets.length === 0) return;
+    const targets = deleteTargets;
+    setDeleteTargets(null);
+    let trashed = 0;
+    for (const target of targets) {
+      try {
+        await him.fs.trash(target.path);
+        trashed += 1;
+        if (target.isDirectory) closeTabsUnder(target.path);
+        else closeTab(target.path);
+      } catch (error) {
+        toast('error', cleanErrorMessage(error), `Delete failed (${target.name})`);
+      }
+    }
+    if (trashed > 0) {
+      const deletedPrefixes = targets.map((t) => normalizePath(t.path).replace(/\/+$/, '').toLowerCase());
+      const isUnderDeleted = (p: string) => {
+        const lower = normalizePath(p).replace(/\/+$/, '').toLowerCase();
+        return deletedPrefixes.some((del) => lower === del || lower.startsWith(`${del}/`));
+      };
+      setSelectedNode((prev) => (prev && isUnderDeleted(prev.path) ? null : prev));
+      setSelectedPaths((prev) => prev.filter((p) => !isUnderDeleted(p)));
       useCoreStore.getState().bumpFs();
       void useCoreStore.getState().refreshGit();
-      toast('success', `${target.name} moved to the recycle bin.`, 'Deleted');
-    } catch (error) {
-      toast('error', cleanErrorMessage(error), 'Delete failed');
+      toast(
+        'success',
+        trashed === 1 ? `${targets[0].name} moved to the recycle bin.` : `${trashed} items moved to the recycle bin.`,
+        'Deleted',
+      );
     }
   };
 
-  const copyRelative = (node: FileNode) => {
-    if (!workspace) return;
-    void navigator.clipboard.writeText(relativeTo(workspace, node.path));
-    toast('success', 'Relative path copied.');
+  const copyRelative = (nodes: FileNode[]) => {
+    if (!workspace || nodes.length === 0) return;
+    const text = nodes.map((node) => relativeTo(workspace, node.path)).join('\n');
+    void navigator.clipboard.writeText(text);
+    toast('success', nodes.length === 1 ? 'Relative path copied.' : `${nodes.length} paths copied.`);
+  };
+
+  const handleMoveIntoDir = async (targetDir: string) => {
+    const sources = pruneNestedSelections(dragPathsRef.current);
+    dragPathsRef.current = [];
+    setDropTargetDir(null);
+    if (!workspace || !canDropIntoDir(sources, targetDir)) return;
+    const cleanTarget = normalizePath(targetDir).replace(/\/+$/, '');
+    let moved = 0;
+    const movedPaths: string[] = [];
+    for (const src of sources) {
+      const dest = moveDestination(src, cleanTarget);
+      if (dest.toLowerCase() === src.toLowerCase()) continue;
+      try {
+        await him.fs.rename(src, dest);
+        updatePathPrefix(src, dest);
+        moved += 1;
+        movedPaths.push(dest);
+      } catch (error) {
+        toast('error', cleanErrorMessage(error), `Could not move ${basename(src)}`);
+      }
+    }
+    if (moved > 0) {
+      const rootNorm = normalizePath(workspace).replace(/\/+$/, '').toLowerCase();
+      if (cleanTarget.toLowerCase() !== rootNorm) {
+        setExpanded((prev) => new Set(prev).add(cleanTarget));
+      }
+      setSelectedPaths(movedPaths);
+      if (movedPaths.length === 1) {
+        setSelectedNode({ path: movedPaths[0], isDirectory: Boolean(nodeByPath.get(sources[0].toLowerCase())?.isDirectory) });
+      }
+      useCoreStore.getState().bumpFs();
+      void useCoreStore.getState().refreshGit();
+      toast('success', moved === 1 ? `Moved ${basename(movedPaths[0])}.` : `Moved ${moved} items.`);
+    }
+  };
+
+  const handleDragOverDir = (event: React.DragEvent, targetDir: string) => {
+    if (!canDropIntoDir(dragPathsRef.current, targetDir)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    event.dataTransfer.dropEffect = 'move';
+    const norm = normalizePath(targetDir);
+    if (dropTargetDir !== norm) setDropTargetDir(norm);
   };
 
   const renderNodes = (dir: string, depth: number): ReactNode => {
@@ -312,9 +414,15 @@ export function FileExplorer() {
           activePath.replaceAll('\\', '/').toLowerCase() === normalized.toLowerCase(),
       );
       const isSelected = Boolean(
-        selectedNode &&
-          selectedNode.path.replaceAll('\\', '/').toLowerCase() === normalized.toLowerCase(),
+        selectedPathSet.has(normalized.toLowerCase()) ||
+          (selectedNode &&
+            selectedNode.path.replaceAll('\\', '/').toLowerCase() === normalized.toLowerCase()),
       );
+      const dropDir = node.isDirectory ? normalized : dirname(normalized);
+      const isDropTarget =
+        node.isDirectory &&
+        dropTargetDir !== null &&
+        dropTargetDir.toLowerCase() === normalized.toLowerCase();
       const hasChangedChildren =
         node.isDirectory && changedDirs.has(relative.toLowerCase());
       return (
@@ -322,13 +430,52 @@ export function FileExplorer() {
           <div
             role="button"
             tabIndex={0}
-            onClick={() => {
+            draggable
+            onDragStart={(event) => {
+              const paths = selectedPathSet.has(normalized.toLowerCase())
+                ? pruneNestedSelections(selectedPaths)
+                : [normalized];
+              dragPathsRef.current = paths;
+              event.dataTransfer.effectAllowed = 'move';
+              event.dataTransfer.setData('text/plain', paths.join('\n'));
+            }}
+            onDragEnd={() => {
+              dragPathsRef.current = [];
+              setDropTargetDir(null);
+            }}
+            onDragOver={(event) => handleDragOverDir(event, dropDir)}
+            onDragLeave={() => {
+              if (dropTargetDir && dropTargetDir.toLowerCase() === dropDir.toLowerCase()) {
+                setDropTargetDir(null);
+              }
+            }}
+            onDrop={(event) => void handleDropIntoDir(event, dropDir)}
+            onClick={(event) => {
+              if (event.ctrlKey || event.metaKey) {
+                const next = toggleSelection(selectedPaths, normalized);
+                setSelectedPaths(next);
+                setAnchorPath(normalized);
+                setSelectedNode(
+                  next.length > 0 ? { path: normalized, isDirectory: node.isDirectory } : null,
+                );
+                return;
+              }
+              if (event.shiftKey) {
+                const next = selectRange(visiblePaths, anchorPath, normalized);
+                setSelectedPaths(next);
+                setSelectedNode({ path: normalized, isDirectory: node.isDirectory });
+                return;
+              }
+              setSelectedPaths([normalized]);
+              setAnchorPath(normalized);
               setSelectedNode({ path: normalized, isDirectory: node.isDirectory });
               if (node.isDirectory) toggleFolder(node);
               else void openFile(normalized);
             }}
             onKeyDown={(event) => {
               if (event.key === 'Enter') {
+                setSelectedPaths([normalized]);
+                setAnchorPath(normalized);
                 setSelectedNode({ path: normalized, isDirectory: node.isDirectory });
                 if (node.isDirectory) toggleFolder(node);
                 else void openFile(normalized);
@@ -337,6 +484,10 @@ export function FileExplorer() {
             onContextMenu={(event) => {
               event.preventDefault();
               event.stopPropagation();
+              if (!selectedPathSet.has(normalized.toLowerCase())) {
+                setSelectedPaths([normalized]);
+                setAnchorPath(normalized);
+              }
               setSelectedNode({ path: normalized, isDirectory: node.isDirectory });
               setContextMenu({
                 x: Math.min(event.clientX, window.innerWidth - 210),
@@ -347,11 +498,13 @@ export function FileExplorer() {
             title={relative}
             className={cn(
               'group flex h-[23px] cursor-default select-none items-center gap-1 pr-2 text-[10.5px] outline-none transition-colors',
-              isActive
-                ? 'bg-accent/[0.08] text-mist-bright'
-                : isSelected
-                  ? 'bg-ink-800/80 text-mist-bright'
-                  : 'text-mist-dim hover:bg-ink-800/70 hover:text-mist',
+              isDropTarget
+                ? 'bg-accent/20 text-mist-bright ring-1 ring-inset ring-accent/60'
+                : isActive
+                  ? 'bg-accent/[0.08] text-mist-bright'
+                  : isSelected
+                    ? 'bg-ink-800/85 text-mist-bright'
+                    : 'text-mist-dim hover:bg-ink-800/70 hover:text-mist',
             )}
             style={{ paddingLeft: 7 + depth * 12 }}
           >
@@ -451,24 +604,75 @@ export function FileExplorer() {
     </div>
   );
 
+  const isRootDropTarget = Boolean(
+    workspace &&
+      dropTargetDir &&
+      dropTargetDir.replace(/\/+$/, '').toLowerCase() ===
+        normalizePath(workspace).replace(/\/+$/, '').toLowerCase(),
+  );
+
+  const selectedNodesForAction = useMemo(() => {
+    const pruned = pruneNestedSelections(selectedPaths);
+    return pruned
+      .map((p) => nodeByPath.get(p.toLowerCase()))
+      .filter((n): n is FileNode => Boolean(n));
+  }, [selectedPaths, nodeByPath]);
+
+  const handleDropIntoDir = async (event: React.DragEvent, targetDir: string) => {
+    event.preventDefault();
+    event.stopPropagation();
+    await handleMoveIntoDir(targetDir);
+  };
+
   return (
-    <div className="flex h-full min-h-0 flex-col bg-ink-850/45">
+    <div
+      className="flex h-full min-h-0 flex-col bg-ink-850/45 outline-none"
+      tabIndex={0}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape') {
+          setSelectedPaths([]);
+          setSelectedNode(null);
+        } else if (event.key === 'Delete' && selectedNodesForAction.length > 0 && !dialog) {
+          event.preventDefault();
+          setDeleteTargets(selectedNodesForAction);
+        }
+      }}
+    >
       <div className="flex h-9 shrink-0 items-center justify-between border-b border-line px-2.5">
-        <span className="text-[9.5px] font-semibold uppercase tracking-[0.16em] text-mist-faint">
-          Explorer
-        </span>
+        <div className="flex items-center gap-1.5">
+          <span className="text-[9.5px] font-semibold uppercase tracking-[0.16em] text-mist-faint">
+            Explorer
+          </span>
+          {selectedPaths.length > 1 && (
+            <span className="rounded bg-accent/15 px-1.5 py-px font-mono text-[8px] text-accent-soft">
+              {selectedPaths.length}
+            </span>
+          )}
+        </div>
         {headerActions}
       </div>
       {workspace && (
         <div
           role="button"
           tabIndex={0}
-          onClick={() => setSelectedNode(null)}
-          onKeyDown={(event) => {
-            if (event.key === 'Enter') setSelectedNode(null);
+          onClick={() => {
+            setSelectedNode(null);
+            setSelectedPaths([]);
+            setAnchorPath(null);
           }}
-          className="flex h-7 shrink-0 cursor-default items-center gap-1.5 border-b border-line/70 px-2.5 text-[9px] text-mist-faint hover:text-mist"
-          title="Select workspace root"
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              setSelectedNode(null);
+              setSelectedPaths([]);
+            }
+          }}
+          onDragOver={(event) => handleDragOverDir(event, normalizePath(workspace))}
+          onDrop={(event) => void handleDropIntoDir(event, normalizePath(workspace))}
+          className={cn(
+            'flex h-7 shrink-0 cursor-default items-center gap-1.5 border-b border-line/70 px-2.5 text-[9px] text-mist-faint hover:text-mist',
+            isRootDropTarget && 'bg-accent/20 text-mist-bright ring-1 ring-inset ring-accent/60',
+          )}
+          title="Select workspace root (or drop files here to move to root)"
         >
           <ChevronDown size={9} className="text-mist-ghost" />
           <FolderOpen size={10} className="text-accent-dim" />
@@ -483,14 +687,24 @@ export function FileExplorer() {
         </div>
       )}
       <div
-        className="thin-scrollbar min-h-0 flex-1 overflow-y-auto py-1"
+        className={cn(
+          'thin-scrollbar min-h-0 flex-1 overflow-y-auto py-1',
+          isRootDropTarget && 'bg-accent/[0.04]',
+        )}
         onClick={(event) => {
-          if (event.target === event.currentTarget) setSelectedNode(null);
+          if (event.target === event.currentTarget) {
+            setSelectedNode(null);
+            setSelectedPaths([]);
+            setAnchorPath(null);
+          }
         }}
+        onDragOver={(event) => workspace && handleDragOverDir(event, normalizePath(workspace))}
+        onDrop={(event) => workspace && void handleDropIntoDir(event, normalizePath(workspace))}
         onContextMenu={(event) => {
           if (!workspace) return;
           event.preventDefault();
           setSelectedNode(null);
+          setSelectedPaths([]);
           setContextMenu({
             x: Math.min(event.clientX, window.innerWidth - 210),
             y: Math.min(event.clientY, window.innerHeight - 230),
@@ -578,39 +792,79 @@ export function FileExplorer() {
             />
             {contextMenu.node && (
               <>
-                <div className="my-1 h-px bg-line" />
-                <ContextItem
-                  icon={<FilePlus size={11} />}
-                  label="Rename"
-                  onClick={() => {
-                    const node = contextMenu.node!;
-                    openDialog('rename', dirname(node.path), node.name, node.path);
-                  }}
-                />
-                <ContextItem
-                  icon={<Copy size={11} />}
-                  label="Copy relative path"
-                  onClick={() => copyRelative(contextMenu.node!)}
-                />
-                <ContextItem
-                  icon={<ExternalLink size={11} />}
-                  label="Reveal in file explorer"
-                  onClick={() => {
-                    him.app.showItemInFolder(contextMenu.node!.path);
-                    setContextMenu(null);
-                  }}
-                />
-                <div className="my-1 h-px bg-line" />
-                <ContextItem
-                  icon={<Trash2 size={11} />}
-                  label="Move to recycle bin"
-                  danger
-                  onClick={() => {
-                    const node = contextMenu.node!;
-                    setDeleteTarget(node);
-                    setContextMenu(null);
-                  }}
-                />
+                {selectedNodesForAction.length <= 1 ? (
+                  <>
+                    <div className="my-1 h-px bg-line" />
+                    {!contextMenu.node.isDirectory && (
+                      <ContextItem
+                        icon={<Columns2 size={11} />}
+                        label="Open to the side"
+                        onClick={() => {
+                          const node = contextMenu.node!;
+                          setContextMenu(null);
+                          void openFile(normalizePath(node.path), { side: true });
+                        }}
+                      />
+                    )}
+                    <ContextItem
+                      icon={<FilePlus size={11} />}
+                      label="Rename"
+                      onClick={() => {
+                        const node = contextMenu.node!;
+                        openDialog('rename', dirname(node.path), node.name, node.path);
+                      }}
+                    />
+                    <ContextItem
+                      icon={<Copy size={11} />}
+                      label="Copy relative path"
+                      onClick={() => {
+                        copyRelative([contextMenu.node!]);
+                        setContextMenu(null);
+                      }}
+                    />
+                    <ContextItem
+                      icon={<ExternalLink size={11} />}
+                      label="Reveal in file explorer"
+                      onClick={() => {
+                        him.app.showItemInFolder(contextMenu.node!.path);
+                        setContextMenu(null);
+                      }}
+                    />
+                    <div className="my-1 h-px bg-line" />
+                    <ContextItem
+                      icon={<Trash2 size={11} />}
+                      label="Move to recycle bin"
+                      danger
+                      onClick={() => {
+                        const node = contextMenu.node!;
+                        setDeleteTargets([node]);
+                        setContextMenu(null);
+                      }}
+                    />
+                  </>
+                ) : (
+                  <>
+                    <div className="my-1 h-px bg-line" />
+                    <ContextItem
+                      icon={<Copy size={11} />}
+                      label={`Copy ${selectedNodesForAction.length} relative paths`}
+                      onClick={() => {
+                        copyRelative(selectedNodesForAction);
+                        setContextMenu(null);
+                      }}
+                    />
+                    <div className="my-1 h-px bg-line" />
+                    <ContextItem
+                      icon={<Trash2 size={11} />}
+                      label={`Move ${selectedNodesForAction.length} items to recycle bin`}
+                      danger
+                      onClick={() => {
+                        setDeleteTargets(selectedNodesForAction);
+                        setContextMenu(null);
+                      }}
+                    />
+                  </>
+                )}
               </>
             )}
           </div>
@@ -665,17 +919,19 @@ export function FileExplorer() {
       </Modal>
 
       <ConfirmDialog
-        open={Boolean(deleteTarget)}
+        open={Boolean(deleteTargets && deleteTargets.length > 0)}
         title="Move to recycle bin?"
         message={
-          deleteTarget
-            ? `${deleteTarget.name} will be moved to the operating system recycle bin. Open editor tabs under it will close.`
-            : ''
+          deleteTargets && deleteTargets.length === 1
+            ? `${deleteTargets[0].name} will be moved to the operating system recycle bin. Open editor tabs under it will close.`
+            : deleteTargets && deleteTargets.length > 1
+              ? `${deleteTargets.length} selected items will be moved to the operating system recycle bin. Open editor tabs under them will close.`
+              : ''
         }
         confirmLabel="Move to recycle bin"
         danger
         onConfirm={() => void confirmDelete()}
-        onClose={() => setDeleteTarget(null)}
+        onClose={() => setDeleteTargets(null)}
       />
     </div>
   );

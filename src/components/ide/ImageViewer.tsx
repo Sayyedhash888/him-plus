@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { FolderOpen, Maximize2, Minus, Plus } from 'lucide-react';
+import { FolderOpen, Grid3X3, Maximize2, Minus, Plus } from 'lucide-react';
 import { him } from '../../lib/bridge';
 import { cn } from '../../lib/utils';
 
@@ -23,6 +23,8 @@ export function ImageViewer({
 }) {
   const [zoom, setZoom] = useState(1);
   const [fit, setFit] = useState(true);
+  const [pixelated, setPixelated] = useState(false);
+  const [gridSize, setGridSize] = useState<0 | 16 | 32 | 64>(0);
   const [dimensions, setDimensions] = useState<{ width: number; height: number } | null>(null);
 
   useEffect(() => {
@@ -100,6 +102,33 @@ export function ImageViewer({
             100%
           </button>
           <button
+            onClick={() => setPixelated((v) => !v)}
+            className={cn(
+              'flex h-5 items-center rounded border px-1.5 text-[8.5px]',
+              pixelated
+                ? 'border-accent/25 bg-accent/[0.06] text-accent-soft'
+                : 'border-line text-mist-faint hover:text-mist',
+            )}
+            title="Crisp nearest-neighbor pixels (great for pixel art & sprites)"
+          >
+            Pixel
+          </button>
+          <button
+            onClick={() =>
+              setGridSize((g) => (g === 0 ? 16 : g === 16 ? 32 : g === 32 ? 64 : 0))
+            }
+            className={cn(
+              'flex h-5 items-center gap-1 rounded border px-1.5 font-mono text-[8.5px]',
+              gridSize > 0
+                ? 'border-accent/25 bg-accent/[0.06] text-accent-soft'
+                : 'border-line text-mist-faint hover:text-mist',
+            )}
+            title="Cycle sprite sheet grid overlay (Off / 16px / 32px / 64px)"
+          >
+            <Grid3X3 size={9} />
+            {gridSize > 0 ? `${gridSize}px` : 'Grid'}
+          </button>
+          <button
             onClick={() => him.app.showItemInFolder(path)}
             className="ml-1 flex h-5 w-5 items-center justify-center rounded text-mist-faint hover:bg-ink-750 hover:text-mist"
             title="Reveal in file explorer"
@@ -111,27 +140,43 @@ export function ImageViewer({
       </div>
       <div className="thin-scrollbar min-h-0 flex-1 overflow-auto" style={CHECKERBOARD}>
         <div className="flex min-h-full min-w-full items-center justify-center p-6">
-          <img
-            src={dataUrl}
-            alt={name}
-            draggable={false}
-            onLoad={(event) =>
-              setDimensions({
-                width: event.currentTarget.naturalWidth,
-                height: event.currentTarget.naturalHeight,
-              })
-            }
-            style={
-              fit
-                ? { maxWidth: '100%', maxHeight: '100%' }
-                : {
-                    width: dimensions ? `${Math.round(dimensions.width * zoom)}px` : undefined,
-                    maxWidth: 'none',
-                    imageRendering: zoom >= 2 ? 'pixelated' : 'auto',
-                  }
-            }
-            className="select-none shadow-panel"
-          />
+          <div className="relative inline-block">
+            <img
+              src={dataUrl}
+              alt={name}
+              draggable={false}
+              onLoad={(event) =>
+                setDimensions({
+                  width: event.currentTarget.naturalWidth,
+                  height: event.currentTarget.naturalHeight,
+                })
+              }
+              style={
+                fit
+                  ? {
+                      maxWidth: '100%',
+                      maxHeight: '100%',
+                      imageRendering: pixelated ? 'pixelated' : 'auto',
+                    }
+                  : {
+                      width: dimensions ? `${Math.round(dimensions.width * zoom)}px` : undefined,
+                      maxWidth: 'none',
+                      imageRendering: pixelated || zoom >= 2 ? 'pixelated' : 'auto',
+                    }
+              }
+              className="block select-none shadow-panel"
+            />
+            {gridSize > 0 && (
+              <div
+                className="pointer-events-none absolute inset-0"
+                style={{
+                  backgroundImage:
+                    'linear-gradient(to right, rgba(255,255,255,0.22) 1px, transparent 1px), linear-gradient(to bottom, rgba(255,255,255,0.22) 1px, transparent 1px)',
+                  backgroundSize: `${Math.max(4, Math.round(gridSize * (fit ? 1 : zoom)))}px ${Math.max(4, Math.round(gridSize * (fit ? 1 : zoom)))}px`,
+                }}
+              />
+            )}
+          </div>
         </div>
       </div>
     </div>

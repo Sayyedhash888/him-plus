@@ -65,8 +65,28 @@ export function languageForPath(filePath: string): string {
     h: 'c',
     cpp: 'cpp',
     cc: 'cpp',
+    cxx: 'cpp',
     hpp: 'cpp',
+    hh: 'cpp',
+    hxx: 'cpp',
     cs: 'csharp',
+    lua: 'lua',
+    gd: 'gdscript',
+    tscn: 'ini',
+    tres: 'ini',
+    godot: 'ini',
+    glsl: 'glsl',
+    vert: 'glsl',
+    frag: 'glsl',
+    geom: 'glsl',
+    comp: 'glsl',
+    tesc: 'glsl',
+    tese: 'glsl',
+    hlsl: 'hlsl',
+    fx: 'hlsl',
+    shader: 'hlsl',
+    wgsl: 'wgsl',
+    cmake: 'cmake',
     php: 'php',
     rb: 'ruby',
     sh: 'shell',
@@ -77,6 +97,7 @@ export function languageForPath(filePath: string): string {
     yaml: 'yaml',
     toml: 'ini',
     ini: 'ini',
+    cfg: 'ini',
     xml: 'xml',
     svg: 'xml',
     sql: 'sql',
@@ -86,6 +107,7 @@ export function languageForPath(filePath: string): string {
   };
   if (name === 'dockerfile') return 'dockerfile';
   if (name === 'makefile') return 'makefile';
+  if (name === 'cmakelists.txt') return 'cmake';
   if (name.startsWith('.env')) return 'ini';
   return map[extension] || 'plaintext';
 }

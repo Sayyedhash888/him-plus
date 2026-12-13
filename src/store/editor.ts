@@ -5,6 +5,7 @@ import type { NotebookData } from '@shared/types';
 import { him, cleanErrorMessage } from '../lib/bridge';
 import { basename, languageForPath, relativeTo } from '../lib/utils';
 import { isImageFilePath } from '../lib/imagePath';
+import { audioMimeForPath, isPdfFilePath } from '../lib/audioPath';
 import { useCoreStore } from './core';
 import { toast } from './toast';
 
@@ -24,6 +25,8 @@ export interface TerminalCommandRequest {
 interface EditorStore {
   tabs: EditorTab[];
   activePath: string | null;
+  splitPath: string | null;
+  activeGroup: 'primary' | 'split';
   reveal: RevealRequest | null;
   problems: Problem[];
   monacoProblems: Problem[];
@@ -37,11 +40,15 @@ interface EditorStore {
   bottomHeight: number;
   lastTerminal: { command: string; cwd: string; output: string; code: number | null } | null;
   terminalCommandRequest: TerminalCommandRequest | null;
-  openFile(path: string, options?: { line?: number; column?: number }): Promise<boolean>;
+  openFile(path: string, options?: { line?: number; column?: number; side?: boolean }): Promise<boolean>;
+  openSplit(path?: string): Promise<void>;
+  closeSplit(): void;
+  setActiveGroup(group: 'primary' | 'split'): void;
   openDiff(path: string, original: string, modified: string): void;
   closeTab(path: string): void;
   closeTabsUnder(path: string): void;
   updatePath(oldPath: string, newPath: string): void;
+  updatePathPrefix(oldPrefix: string, newPrefix: string): void;
   closeAll(): void;
   setActive(path: string): void;
   updateContent(path: string, content: string): void;
@@ -89,6 +96,8 @@ function combineProblems(
 export const useEditorStore = create<EditorStore>()((set, get) => ({
   tabs: [],
   activePath: null,
+  splitPath: null,
+  activeGroup: 'primary',
   reveal: null,
   problems: [],
   monacoProblems: [],
@@ -126,13 +135,65 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
     }
   },
   openFile: async (path, options) => {
+    const openSide = options?.side === true;
+    const applyOpenedTab = (tabPath: string, line?: number, column?: number) => {
+      if (openSide) {
+        set((state) => ({
+          splitPath: tabPath,
+          activeGroup: 'split',
+          activePath: state.activePath || tabPath,
+        }));
+      } else if (get().activeGroup === 'split' && get().splitPath) {
+        set({ splitPath: tabPath });
+      } else {
+        set({ activePath: tabPath });
+      }
+      if (line) get().setReveal(tabPath, line, column);
+    };
+
     const existing = get().tabs.find((tab) => samePath(tab.path, path));
     if (existing) {
-      set({ activePath: existing.path });
-      if (options?.line) get().setReveal(existing.path, options.line, options.column);
+      applyOpenedTab(existing.path, options?.line, options?.column);
       return true;
     }
     try {
+      if (isPdfFilePath(path)) {
+        const bytes = await him.fs.readBinary(path);
+        const tab: EditorTab = {
+          path,
+          name: basename(path),
+          language: 'pdf',
+          content: '',
+          savedContent: '',
+          dirty: false,
+          kind: 'pdf',
+          pdfBytes: bytes,
+        };
+        set((state) => ({ tabs: [...state.tabs, tab] }));
+        applyOpenedTab(tab.path);
+        return true;
+      }
+      const audioMime = audioMimeForPath(path);
+      if (audioMime) {
+        const bytes = await him.fs.readBinary(path);
+        const blobCopy = new Uint8Array(bytes.byteLength);
+        blobCopy.set(bytes);
+        const audioUrl = URL.createObjectURL(new Blob([blobCopy.buffer], { type: audioMime }));
+        const tab: EditorTab = {
+          path,
+          name: basename(path),
+          language: 'audio',
+          content: '',
+          savedContent: '',
+          dirty: false,
+          kind: 'audio',
+          audioUrl,
+          audioBytes: bytes.byteLength,
+        };
+        set((state) => ({ tabs: [...state.tabs, tab] }));
+        applyOpenedTab(tab.path);
+        return true;
+      }
       if (isImageFilePath(path)) {
         const dataUrl = await him.fs.readImage(path);
         const tab: EditorTab = {
@@ -145,7 +206,8 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
           kind: 'image',
           dataUrl,
         };
-        set((state) => ({ tabs: [...state.tabs, tab], activePath: tab.path }));
+        set((state) => ({ tabs: [...state.tabs, tab] }));
+        applyOpenedTab(tab.path);
         return true;
       }
       if (path.toLowerCase().endsWith('.ipynb')) {
@@ -163,7 +225,8 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
           kind: 'notebook',
           notebook,
         };
-        set((state) => ({ tabs: [...state.tabs, tab], activePath: tab.path }));
+        set((state) => ({ tabs: [...state.tabs, tab] }));
+        applyOpenedTab(tab.path);
         return true;
       }
       const result = await him.fs.readFile(path);
@@ -181,25 +244,25 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
       };
       set((state) => ({
         tabs: [...state.tabs, tab],
-        activePath: tab.path,
-        reveal: options?.line
-          ? {
-              path: tab.path,
-              line: options.line,
-              column: options.column || 1,
-              nonce: Date.now(),
-            }
-          : state.reveal,
       }));
+      applyOpenedTab(tab.path, options?.line, options?.column);
       return true;
     } catch (error) {
       toast('error', cleanErrorMessage(error), 'Could not open file');
       return false;
     }
   },
+  openSplit: async (targetPath) => {
+    const pathToOpen = targetPath || get().activePath;
+    if (!pathToOpen) return;
+    await get().openFile(pathToOpen, { side: true });
+  },
+  closeSplit: () => set({ splitPath: null, activeGroup: 'primary' }),
+  setActiveGroup: (activeGroup) => set({ activeGroup }),
   closeTab: (path) => {
     const closing = get().tabs.find((tab) => samePath(tab.path, path));
     if (closing?.kind === 'notebook') void him.nb.dispose(closing.path).catch(() => undefined);
+    if (closing?.kind === 'audio' && closing.audioUrl) URL.revokeObjectURL(closing.audioUrl);
     set((state) => {
       const index = state.tabs.findIndex((tab) => samePath(tab.path, path));
       if (index === -1) return state;
@@ -208,9 +271,17 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
       if (activePath && samePath(activePath, path)) {
         activePath = tabs[Math.min(index, tabs.length - 1)]?.path || null;
       }
+      let splitPath = state.splitPath;
+      let activeGroup = state.activeGroup;
+      if (splitPath && samePath(splitPath, path)) {
+        splitPath = null;
+        activeGroup = 'primary';
+      }
       return {
         tabs,
         activePath,
+        splitPath,
+        activeGroup,
         reveal: state.reveal && samePath(state.reveal.path, path) ? null : state.reveal,
       };
     });
@@ -218,35 +289,43 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
   closeAll: () => {
     for (const tab of get().tabs) {
       if (tab.kind === 'notebook') void him.nb.dispose(tab.path).catch(() => undefined);
+      if (tab.kind === 'audio' && tab.audioUrl) URL.revokeObjectURL(tab.audioUrl);
     }
-    set({ tabs: [], activePath: null, reveal: null });
+    set({ tabs: [], activePath: null, splitPath: null, activeGroup: 'primary', reveal: null });
   },
   closeTabsUnder: (path) => {
     set((state) => {
       const normalized = path.replaceAll('\\', '/').replace(/\/+$/, '').toLowerCase();
-      const tabs = state.tabs.filter(
-        (tab) =>
-          !(
-            tab.path.replaceAll('\\', '/').toLowerCase() === normalized ||
-            tab.path
-              .replaceAll('\\', '/')
-              .toLowerCase()
-              .startsWith(`${normalized}/`)
-          ),
-      );
+      const tabs = state.tabs.filter((tab) => {
+        const tabNorm = tab.path.replaceAll('\\', '/').toLowerCase();
+        const under = tabNorm === normalized || tabNorm.startsWith(`${normalized}/`);
+        if (under && tab.kind === 'audio' && tab.audioUrl) URL.revokeObjectURL(tab.audioUrl);
+        return !under;
+      });
       const activePath =
         state.activePath && tabs.some((tab) => samePath(tab.path, state.activePath!))
           ? state.activePath
           : tabs[tabs.length - 1]?.path || null;
-      return { tabs, activePath };
+      const splitPath =
+        state.splitPath && tabs.some((tab) => samePath(tab.path, state.splitPath!))
+          ? state.splitPath
+          : null;
+      return {
+        tabs,
+        activePath,
+        splitPath,
+        activeGroup: splitPath ? state.activeGroup : 'primary',
+      };
     });
   },
   updatePath: (oldPath, newPath) => {
     set((state) => {
       let activePath = state.activePath;
+      let splitPath = state.splitPath;
       const tabs = state.tabs.map((tab) => {
         if (!samePath(tab.path, oldPath)) return tab;
         if (activePath && samePath(activePath, oldPath)) activePath = newPath;
+        if (splitPath && samePath(splitPath, oldPath)) splitPath = newPath;
         return {
           ...tab,
           path: newPath,
@@ -254,7 +333,42 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
           language: languageForPath(newPath),
         };
       });
-      return { tabs, activePath };
+      return { tabs, activePath, splitPath };
+    });
+  },
+  updatePathPrefix: (oldPrefix, newPrefix) => {
+    const cleanOld = oldPrefix.replaceAll('\\', '/').replace(/\/+$/, '');
+    const cleanNew = newPrefix.replaceAll('\\', '/').replace(/\/+$/, '');
+    const oldLower = cleanOld.toLowerCase();
+    const rewrite = (target: string): string | null => {
+      const norm = target.replaceAll('\\', '/');
+      const normLower = norm.toLowerCase();
+      if (normLower === oldLower) return cleanNew;
+      if (normLower.startsWith(`${oldLower}/`)) return `${cleanNew}${norm.slice(cleanOld.length)}`;
+      return null;
+    };
+    set((state) => {
+      let activePath = state.activePath;
+      if (activePath) {
+        const updated = rewrite(activePath);
+        if (updated) activePath = updated;
+      }
+      let splitPath = state.splitPath;
+      if (splitPath) {
+        const updated = rewrite(splitPath);
+        if (updated) splitPath = updated;
+      }
+      const tabs = state.tabs.map((tab) => {
+        const updated = rewrite(tab.path);
+        if (!updated) return tab;
+        return {
+          ...tab,
+          path: updated,
+          name: basename(updated),
+          language: languageForPath(updated),
+        };
+      });
+      return { tabs, activePath, splitPath };
     });
   },
   setActive: (path) => {
@@ -409,6 +523,11 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
 export function activeTabFrom(state: { tabs: EditorTab[]; activePath: string | null }): EditorTab | null {
   if (!state.activePath) return null;
   return state.tabs.find((tab) => samePath(tab.path, state.activePath!)) || null;
+}
+
+export function splitTabFrom(state: { tabs: EditorTab[]; splitPath: string | null }): EditorTab | null {
+  if (!state.splitPath) return null;
+  return state.tabs.find((tab) => samePath(tab.path, state.splitPath!)) || null;
 }
 
 export function relativeTabPath(root: string | null, path: string): string {

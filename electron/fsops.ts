@@ -39,6 +39,7 @@ const IGNORED_DIRS = new Set([
 const MAX_READ_BYTES = 4 * 1024 * 1024;
 const MAX_SEARCH_FILE_BYTES = 1024 * 1024;
 const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
+const MAX_BINARY_BYTES = 50 * 1024 * 1024;
 
 const IMAGE_MIME_BY_EXT: Record<string, string> = {
   png: 'image/png',
@@ -167,6 +168,24 @@ export async function readImageFile(filePath: string): Promise<string> {
     return `data:${mime};base64,${bytes.toString('base64')}`;
   } catch (error) {
     throw friendlyFsError(error, 'Read image', resolved);
+  }
+}
+
+/** Reads binary bytes (e.g. PDFs or audio assets) inside the workspace guard. */
+export async function readBinaryFile(filePath: string): Promise<Uint8Array> {
+  const resolved = guardPath(assertString(filePath, 'Path'));
+  try {
+    const stat = await fs.stat(resolved);
+    if (!stat.isFile()) throw new Error(`"${resolved}" is not a file.`);
+    if (stat.size > MAX_BINARY_BYTES) {
+      throw new Error(
+        `File is ${(stat.size / 1024 / 1024).toFixed(1)} MB - the preview limit is 50 MB.`,
+      );
+    }
+    const bytes = await fs.readFile(resolved);
+    return new Uint8Array(bytes);
+  } catch (error) {
+    throw friendlyFsError(error, 'Read file', resolved);
   }
 }
 
@@ -352,6 +371,7 @@ export function registerFsIpc(): void {
   ipcMain.handle('fs:readDir', (_event, dirPath: string) => readDirectory(dirPath));
   ipcMain.handle('fs:readFile', (_event, filePath: string) => readTextFile(filePath));
   ipcMain.handle('fs:readImage', (_event, filePath: string) => readImageFile(filePath));
+  ipcMain.handle('fs:readBinary', (_event, filePath: string) => readBinaryFile(filePath));
   ipcMain.handle('fs:writeFile', (_event, filePath: string, content: string) =>
     writeTextFile(filePath, content),
   );

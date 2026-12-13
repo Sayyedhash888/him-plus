@@ -9,6 +9,31 @@ rather than a stable API commitment.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-13
+
+### Added
+
+- **In-app PDF viewer:** Open `.pdf` files directly inside editor tabs (using
+  `pdfjs-dist`), with page navigation, zoom/fit-width, 90° rotation, and
+  in-document text search.
+- **Game Dev support:**
+  - Syntax highlighting (Monaco Monarch tokenizers) and Explorer file icons for
+    **GLSL**, **HLSL**, **WGSL**, **GDScript** (`.gd`), **CMake**
+    (`CMakeLists.txt` / `.cmake`), **Lua**, **C#**, audio, and 3D model files.
+  - Project auto-detection and **Run project** support for **CMake**, **Godot**,
+    **LÖVE2D**, **.NET/C#**, and custom `.him/gamedev.json` configs, plus
+    automatic Raylib / SDL2 / SDL3 / SFML / GLFW / OpenGL linker flags for
+    single-file C/C++ builds.
+  - Built-in **AudioViewer** (`.wav`, `.ogg`, `.mp3`, `.flac`, `.aac`, `.m4a`)
+    with loop and playback speed controls, plus **Pixelated** rendering and a
+    `16px`/`32px`/`64px` **Sprite Grid** overlay in the Image viewer.
+- **GUI & Explorer productivity upgrades:**
+  - **Split editor** (side-by-side pane via tab bar button or Explorer `"Open to the side"`).
+  - **Markdown live preview** toggle (`Preview` / `Code`) for `.md` files.
+  - **Explorer multi-select** (`Ctrl+Click`, `Shift+Click`, `Delete` key, bulk
+    copy/trash) and **drag-and-drop** moving of files and folders (with automatic
+    tab path updates).
+
 ## [0.2.0] - 2026-12-13
 
 ### Added

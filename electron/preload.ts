@@ -38,6 +38,7 @@ import type {
   PtyDataEvent,
   PtyRunResult,
   CppRunResult,
+  GameProjectInfo,
   NotebookData,
   NotebookExecution,
   NotebookKernelOption,
@@ -105,6 +106,8 @@ const api: HimApi = {
       ipcRenderer.invoke('fs:readFile', filePath) as Promise<ReadFileResult>,
     readImage: (filePath) =>
       ipcRenderer.invoke('fs:readImage', filePath) as Promise<string>,
+    readBinary: (filePath) =>
+      ipcRenderer.invoke('fs:readBinary', filePath) as Promise<Uint8Array>,
     writeFile: (filePath, content) =>
       ipcRenderer.invoke('fs:writeFile', filePath, content) as Promise<void>,
     create: (target, kind) => ipcRenderer.invoke('fs:create', target, kind) as Promise<void>,
@@ -390,6 +393,12 @@ const api: HimApi = {
   cpp: {
     prepareRun: (path: string) =>
       ipcRenderer.invoke('cpp:prepareRun', path) as Promise<CppRunResult>,
+  },
+  gamedev: {
+    detect: (workspaceRoot: string, activeFilePath?: string) =>
+      ipcRenderer.invoke('gamedev:detect', workspaceRoot, activeFilePath) as Promise<GameProjectInfo | null>,
+    prepareRun: (workspaceRoot: string, activeFilePath?: string) =>
+      ipcRenderer.invoke('gamedev:prepareRun', workspaceRoot, activeFilePath) as Promise<CppRunResult>,
   },
   nb: {
     open: (path: string) => ipcRenderer.invoke('nb:open', path) as Promise<NotebookData>,    save: (data: NotebookData) => ipcRenderer.invoke('nb:save', data) as Promise<void>,

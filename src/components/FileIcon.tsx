@@ -1,4 +1,5 @@
 import {
+  Box,
   Braces,
   File,
   FileCode2,
@@ -10,6 +11,8 @@ import {
   FileText,
   Folder,
   FolderOpen,
+  Sparkles,
+  Volume2,
   type LucideIcon,
 } from 'lucide-react';
 import { cn, fileExtension } from '../lib/utils';
@@ -44,6 +47,21 @@ interface IconSpec {
 
 const C_EXTENSIONS = new Set(['c', 'h']);
 const CPP_EXTENSIONS = new Set(['cpp', 'cc', 'cxx', 'hpp', 'hh', 'hxx']);
+const SHADER_EXTENSIONS = new Set([
+  'glsl',
+  'vert',
+  'frag',
+  'geom',
+  'comp',
+  'tesc',
+  'tese',
+  'hlsl',
+  'fx',
+  'wgsl',
+  'shader',
+]);
+const AUDIO_EXTENSIONS = new Set(['wav', 'ogg', 'mp3', 'flac', 'aac', 'm4a']);
+const MODEL_3D_EXTENSIONS = new Set(['obj', 'gltf', 'glb', 'fbx', 'dae', 'stl']);
 
 /** Letter badge for languages that have no lucide glyph of their own. */
 function LetterIcon({
@@ -105,6 +123,13 @@ const byExtension: Record<string, IconSpec> = {
   py: { icon: FileCode2, className: 'text-azure' },
   rs: { icon: FileCode2, className: 'text-coral-soft' },
   go: { icon: FileCode2, className: 'text-accent' },
+  lua: { icon: FileCode2, className: 'text-azure' },
+  gd: { icon: FileCode2, className: 'text-accent' },
+  cs: { icon: FileCode2, className: 'text-mint' },
+  tscn: { icon: FileCog, className: 'text-accent' },
+  tres: { icon: FileCog, className: 'text-sand' },
+  godot: { icon: FileCog, className: 'text-accent' },
+  cmake: { icon: FileCog, className: 'text-sand' },
   svg: { icon: FileImage, className: 'text-sand' },
   png: { icon: FileImage, className: 'text-sand' },
   jpg: { icon: FileImage, className: 'text-sand' },
@@ -148,10 +173,23 @@ export function FileTypeIcon({
   if (CPP_EXTENSIONS.has(extension)) {
     return <LetterIcon label="C++" size={size} className={cn('text-azure', className)} />;
   }
+  if (extension === 'pdf') {
+    return <LetterIcon label="PDF" size={size} className={cn('text-coral-soft', className)} />;
+  }
+  if (SHADER_EXTENSIONS.has(extension)) {
+    return <Sparkles size={size} className={cn('shrink-0 text-accent', className)} strokeWidth={1.7} />;
+  }
+  if (AUDIO_EXTENSIONS.has(extension)) {
+    return <Volume2 size={size} className={cn('shrink-0 text-mint', className)} strokeWidth={1.7} />;
+  }
+  if (MODEL_3D_EXTENSIONS.has(extension)) {
+    return <Box size={size} className={cn('shrink-0 text-sand', className)} strokeWidth={1.7} />;
+  }
   let spec = byExtension[extension];
   if (!spec) {
     if (name.startsWith('.env')) spec = byExtension.env;
     else if (name.toLowerCase() === '.gitignore') spec = byExtension.gitignore;
+    else if (name.toLowerCase() === 'cmakelists.txt') spec = byExtension.cmake;
   }
   const Icon = spec?.icon || File;
   return (

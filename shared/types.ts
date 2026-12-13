@@ -645,6 +645,12 @@ export type CppRunResult =
   | { ok: true; command: string; label: string }
   | { ok: false; error: string };
 
+export interface GameProjectInfo {
+  kind: 'cmake' | 'godot' | 'love2d' | 'dotnet' | 'custom';
+  label: string;
+  projectDir: string;
+}
+
 export interface PtyDataEvent {
   id: string;
   chunk: string;
@@ -840,6 +846,8 @@ export interface HimApi {
     readFile(path: string): Promise<ReadFileResult>;
     /** Read a raster image as a data URL for the built-in image viewer. */
     readImage(path: string): Promise<string>;
+    /** Read raw bytes for binary previews such as PDFs and audio assets. */
+    readBinary(path: string): Promise<Uint8Array>;
     writeFile(path: string, content: string): Promise<void>;
     create(path: string, kind: 'file' | 'directory'): Promise<void>;
     rename(oldPath: string, newPath: string): Promise<void>;
@@ -984,6 +992,10 @@ export interface HimApi {
   };
   cpp: {
     prepareRun(path: string): Promise<CppRunResult>;
+  };
+  gamedev: {
+    detect(workspaceRoot: string, activeFilePath?: string): Promise<GameProjectInfo | null>;
+    prepareRun(workspaceRoot: string, activeFilePath?: string): Promise<CppRunResult>;
   };
   nb: {
     open(path: string): Promise<NotebookData>;

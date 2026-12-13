@@ -19,6 +19,10 @@ export interface CppBuildTarget {
   source: string;
   output: string;
   language: 'c' | 'cpp';
+  extraSources?: string[];
+  includeDirs?: string[];
+  libDirs?: string[];
+  linkerArgs?: string[];
 }
 
 interface MsvcInstall {
@@ -85,16 +89,31 @@ export function detectCppToolchain(probe: ToolchainProbe = {}): CppToolchain | n
 }
 
 export function cppBuildScript(toolchain: CppToolchain, target: CppBuildTarget): string {
-  const { source, output, language } = target;
+  const {
+    source,
+    output,
+    language,
+    extraSources = [],
+    includeDirs = [],
+    libDirs = [],
+    linkerArgs = [],
+  } = target;
   const standard = language === 'c' ? 'c17' : 'c++20';
+  const allSources = [source, ...extraSources].map((s) => `"${s}"`).join(' ');
   const lines = ['@echo off'];
   if (toolchain.kind === 'msvc') {
     // cl drops its object file in the working directory unless /Fo says otherwise.
     const object = output.replace(/\.exe$/i, '.obj');
+    const incFlags = includeDirs.map((dir) => `/I "${dir}"`).join(' ');
+    const libDirFlags = libDirs.map((dir) => `/LIBPATH:"${dir}"`).join(' ');
+    const linkTail =
+      libDirFlags || linkerArgs.length > 0
+        ? ` /link ${[libDirFlags, ...linkerArgs].filter(Boolean).join(' ')}`
+        : '';
     lines.push(
       `call "${toolchain.vcvars}" >nul`,
       'if errorlevel 1 exit /b 1',
-      `cl /nologo /EHsc /std:${standard} "${source}" /Fo:"${object}" /Fe:"${output}"`,
+      `cl /nologo /EHsc /std:${standard}${incFlags ? ` ${incFlags}` : ''} ${allSources} /Fo:"${object}" /Fe:"${output}"${linkTail}`,
     );
   } else {
     const compiler =
@@ -105,7 +124,12 @@ export function cppBuildScript(toolchain: CppToolchain, target: CppBuildTarget):
         : language === 'c'
           ? 'clang'
           : 'clang++';
-    lines.push(`${compiler} -std=${standard} -g "${source}" -o "${output}"`);
+    const incFlags = includeDirs.map((dir) => `-I"${dir}"`).join(' ');
+    const libDirFlags = libDirs.map((dir) => `-L"${dir}"`).join(' ');
+    const tailFlags = [incFlags, libDirFlags, ...linkerArgs].filter(Boolean).join(' ');
+    lines.push(
+      `${compiler} -std=${standard} -g ${allSources} -o "${output}"${tailFlags ? ` ${tailFlags}` : ''}`,
+    );
   }
   lines.push('if errorlevel 1 exit /b 1', `"${output}"`);
   return lines.join('\n');

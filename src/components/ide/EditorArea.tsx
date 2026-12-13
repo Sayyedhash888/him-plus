@@ -4,8 +4,11 @@ import { DiffEditor } from '@monaco-editor/react';
 import {
   ChevronDown,
   ChevronRight,
+  Columns2,
+  Eye,
   FileCode2,
   FolderOpen,
+  Gamepad2,
   MessageSquare,
   PanelBottom,
   Play,
@@ -15,9 +18,10 @@ import {
   X,
 } from 'lucide-react';
 import type * as Monaco from 'monaco-editor';
+import type { GameProjectInfo } from '@shared/types';
 import { useCoreStore } from '../../store/core';
 import { useConfigStore } from '../../store/config';
-import { useEditorStore, activeTabFrom } from '../../store/editor';
+import { useEditorStore, activeTabFrom, splitTabFrom } from '../../store/editor';
 import { useSessionStore } from '../../store/sessions';
 import { monaco } from '../../lib/monaco-setup';
 import { registerActiveEditor } from '../../lib/editorBridge';
@@ -30,13 +34,17 @@ import { Button, Kbd, Modal, Spinner } from '../ui';
 import { FileTypeIcon } from '../FileIcon';
 import { BrandMark } from '../Brand';
 import { InlineCtrlK, type InlineSession } from './InlineCtrlK';
+import { AudioViewer } from './AudioViewer';
 import { ImageViewer } from './ImageViewer';
+import { MarkdownPreview } from './MarkdownPreview';
+import { PdfViewer } from './PdfViewer';
 import { NotebookView } from '../notebook/NotebookView';
 import { openWorkspace } from '../../lib/actions';
 import { breakpointKey, useDebugStore } from '../../store/debug';
 import { useAppTheme } from '../../lib/useTheme';
 import { monacoThemeName } from '../../lib/themes';
 import { useClickOutside } from '../../lib/hooks';
+import { him } from '../../lib/bridge';
 import { isRunnableTab } from '../../lib/runCommand';
 import { resolveTabRunCommand } from '../../lib/runTab';
 import { useOutputStore } from '../../store/output';
@@ -49,6 +57,11 @@ function modelUri(path: string): string {
 export function EditorArea({ active }: { active: boolean }) {
   const tabs = useEditorStore((state) => state.tabs);
   const activeTab = useEditorStore((state) => activeTabFrom(state));
+  const splitTab = useEditorStore((state) => splitTabFrom(state));
+  const activeGroup = useEditorStore((state) => state.activeGroup);
+  const setActiveGroup = useEditorStore((state) => state.setActiveGroup);
+  const openSplit = useEditorStore((state) => state.openSplit);
+  const closeSplit = useEditorStore((state) => state.closeSplit);
   const reveal = useEditorStore((state) => state.reveal);
   const setActive = useEditorStore((state) => state.setActive);
   const closeTab = useEditorStore((state) => state.closeTab);
@@ -63,6 +76,7 @@ export function EditorArea({ active }: { active: boolean }) {
   const setBottomOpen = useEditorStore((state) => state.setBottomOpen);
   const requestTerminalCommand = useEditorStore((state) => state.requestTerminalCommand);
   const workspace = useCoreStore((state) => state.workspace);
+  const fsRevision = useCoreStore((state) => state.fsRevision);
   const minimap = useConfigStore((state) => state.config?.prefs.minimap !== false);
   const appTheme = useAppTheme();
   const activeSession = useSessionStore((state) =>
@@ -76,6 +90,8 @@ export function EditorArea({ active }: { active: boolean }) {
   const [pendingClose, setPendingClose] = useState<string | null>(null);
   const [savingClose, setSavingClose] = useState(false);
   const [runMenuOpen, setRunMenuOpen] = useState(false);
+  const [markdownPreview, setMarkdownPreview] = useState(false);
+  const [gameProject, setGameProject] = useState<GameProjectInfo | null>(null);
   const openInlineRef = useRef<() => void>(() => {});
   const runMenuRef = useRef<HTMLDivElement>(null);
   useClickOutside(runMenuRef, () => setRunMenuOpen(false), runMenuOpen);
@@ -119,15 +135,37 @@ export function EditorArea({ active }: { active: boolean }) {
     if (!active) return;
     const timer = window.setTimeout(() => editorRef.current?.layout(), 40);
     return () => window.clearTimeout(timer);
-  }, [active, aiPanelOpen, sidebarOpen, bottomOpen]);
+  }, [active, aiPanelOpen, sidebarOpen, bottomOpen, splitTab?.path]);
+
+  useEffect(() => {
+    if (!workspace) {
+      setGameProject(null);
+      return;
+    }
+    let cancelled = false;
+    void him.gamedev
+      .detect(workspace, activeTab?.path)
+      .then((info) => {
+        if (!cancelled) setGameProject(info);
+      })
+      .catch(() => {
+        if (!cancelled) setGameProject(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [workspace, activeTab?.path, fsRevision]);
 
   useEffect(() => {
     setInlineSession(null);
+    setMarkdownPreview(false);
     if (!activeTab) {
       editorRef.current = null;
       registerActiveEditor(null, null);
     } else if (
       activeTab.kind === 'image' ||
+      activeTab.kind === 'pdf' ||
+      activeTab.kind === 'audio' ||
       activeTab.kind === 'notebook' ||
       activeTab.kind === 'diff'
     ) {
@@ -309,11 +347,26 @@ export function EditorArea({ active }: { active: boolean }) {
   const relative = activeTab && workspace ? relativeTo(workspace, activeTab.path) : activeTab?.name || '';
   const segments = relative.split('/').filter(Boolean);
   const runnable = activeTab ? isRunnableTab(activeTab) : false;
+  const canRunAnything = runnable || Boolean(gameProject);
 
-  const runActiveFile = async (target: 'active' | 'new' | 'output') => {
+  const runActiveFile = async (target: 'active' | 'new' | 'output' | 'project') => {
+    setRunMenuOpen(false);
+    if (target === 'project') {
+      if (!workspace) {
+        toast('error', 'Open a folder before running a project.', 'No workspace');
+        return;
+      }
+      await useEditorStore.getState().saveAll();
+      const result = await him.gamedev.prepareRun(workspace, activeTab?.path);
+      if (!result.ok) {
+        toast('error', result.error, 'Could not run project');
+        return;
+      }
+      requestTerminalCommand(result.command, { newTerminal: false });
+      return;
+    }
     const tab = activeTabFrom(useEditorStore.getState());
     if (!tab) return;
-    setRunMenuOpen(false);
     if (tab.dirty) {
       const saved = await useEditorStore.getState().save(tab.path);
       if (!saved) return;
@@ -360,7 +413,10 @@ export function EditorArea({ active }: { active: boolean }) {
                 role="tab"
                 aria-selected={isActive}
                 tabIndex={0}
-                onClick={() => setActive(tab.path)}
+                onClick={() => {
+                  setActiveGroup('primary');
+                  setActive(tab.path);
+                }}
                 onAuxClick={(event) => {
                   if (event.button === 1) requestClose(tab.path);
                 }}
@@ -396,6 +452,23 @@ export function EditorArea({ active }: { active: boolean }) {
           })}
         </div>
         <div className="flex shrink-0 items-center gap-0.5 border-l border-line px-1">
+          {activeTab && (
+            <button
+              onClick={() => {
+                if (splitTab) closeSplit();
+                else void openSplit(activeTab.path);
+              }}
+              className={cn(
+                'flex h-7 w-7 items-center justify-center rounded transition-colors',
+                splitTab
+                  ? 'bg-accent/[0.08] text-accent-soft'
+                  : 'text-mist-faint hover:bg-ink-800 hover:text-mist',
+              )}
+              title={splitTab ? 'Close split editor' : 'Split editor right'}
+            >
+              <Columns2 size={12} />
+            </button>
+          )}
           <button
             onClick={toggleAiPanel}
             className={cn(
@@ -456,25 +529,44 @@ export function EditorArea({ active }: { active: boolean }) {
           <span className="ml-2 shrink-0 font-mono uppercase tracking-[0.08em]">
             {activeTab.kind === 'image'
               ? 'image'
-              : activeTab.kind === 'notebook'
-                ? 'notebook'
-                : activeTab.kind === 'diff'
-                  ? 'diff'
-                  : languageForPath(activeTab.path)}
+              : activeTab.kind === 'pdf'
+                ? 'pdf'
+                : activeTab.kind === 'audio'
+                  ? 'audio'
+                  : activeTab.kind === 'notebook'
+                    ? 'notebook'
+                    : activeTab.kind === 'diff'
+                      ? 'diff'
+                      : languageForPath(activeTab.path)}
           </span>
-          {runnable && (
+          {activeTab.language === 'markdown' && (!activeTab.kind || activeTab.kind === 'text') && (
+            <button
+              onClick={() => setMarkdownPreview((v) => !v)}
+              className={cn(
+                'ml-2 flex h-5 shrink-0 items-center gap-1 rounded border px-1.5 text-[8px] transition-colors',
+                markdownPreview
+                  ? 'border-accent/30 bg-accent/[0.08] text-accent-soft'
+                  : 'border-line text-mist-ghost hover:text-mist',
+              )}
+              title="Toggle Markdown live preview"
+            >
+              <Eye size={9} />
+              {markdownPreview ? 'Code' : 'Preview'}
+            </button>
+          )}
+          {canRunAnything && (
             <div
               ref={runMenuRef}
               className="relative ml-2 flex h-5 shrink-0 items-stretch overflow-visible rounded border border-mint/25 bg-mint/[0.04]"
             >
               <button
-                onClick={() => void runActiveFile('active')}
+                onClick={() => void runActiveFile(runnable ? 'active' : 'project')}
                 className="flex items-center gap-1 rounded-l px-1.5 text-[8px] font-medium text-mint transition-colors hover:bg-mint/10"
-                title="Run file"
+                title={runnable ? 'Run file' : `Run ${gameProject?.label || 'project'}`}
                 aria-label="Run file"
               >
                 <Play size={8} fill="currentColor" />
-                Run
+                {runnable ? 'Run' : 'Run Project'}
               </button>
               <button
                 onClick={() => setRunMenuOpen((open) => !open)}
@@ -489,53 +581,74 @@ export function EditorArea({ active }: { active: boolean }) {
               {runMenuOpen && (
                 <div
                   role="menu"
-                  className="absolute right-0 top-full z-[80] mt-1 w-[222px] animate-slide-down overflow-hidden rounded-lg border border-line-strong bg-ink-800 p-1 shadow-panel"
+                  className="absolute right-0 top-full z-[80] mt-1 w-[238px] animate-slide-down overflow-hidden rounded-lg border border-line-strong bg-ink-800 p-1 shadow-panel"
                 >
-                  <button
-                    role="menuitem"
-                    onClick={() => void runActiveFile('active')}
-                    className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-ink-750"
-                  >
-                    <Play size={11} className="mt-0.5 shrink-0 text-mint" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[10px] font-medium text-mist-bright">
-                        Run file
+                  {runnable && (
+                    <>
+                      <button
+                        role="menuitem"
+                        onClick={() => void runActiveFile('active')}
+                        className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-ink-750"
+                      >
+                        <Play size={11} className="mt-0.5 shrink-0 text-mint" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[10px] font-medium text-mist-bright">
+                            Run file
+                          </span>
+                          <span className="mt-0.5 block text-[8.5px] text-mist-ghost">
+                            Active terminal · saves first
+                          </span>
+                        </span>
+                      </button>
+                      <button
+                        role="menuitem"
+                        onClick={() => void runActiveFile('new')}
+                        className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-ink-750"
+                      >
+                        <SquareTerminal size={11} className="mt-0.5 shrink-0 text-mist-faint" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[10px] font-medium text-mist-bright">
+                            Run in new terminal
+                          </span>
+                          <span className="mt-0.5 block text-[8.5px] text-mist-ghost">
+                            Fresh shell in the workspace
+                          </span>
+                        </span>
+                      </button>
+                      <button
+                        role="menuitem"
+                        onClick={() => void runActiveFile('output')}
+                        className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-ink-750"
+                      >
+                        <ScrollText size={11} className="mt-0.5 shrink-0 text-accent" />
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[10px] font-medium text-mist-bright">
+                            Run in Output
+                          </span>
+                          <span className="mt-0.5 block text-[8.5px] text-mist-ghost">
+                            Output window · non-interactive
+                          </span>
+                        </span>
+                      </button>
+                    </>
+                  )}
+                  {gameProject && (
+                    <button
+                      role="menuitem"
+                      onClick={() => void runActiveFile('project')}
+                      className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-ink-750"
+                    >
+                      <Gamepad2 size={11} className="mt-0.5 shrink-0 text-sand" />
+                      <span className="min-w-0 flex-1">
+                        <span className="block text-[10px] font-medium text-mist-bright">
+                          Run project
+                        </span>
+                        <span className="mt-0.5 block truncate text-[8.5px] text-mist-ghost">
+                          {gameProject.label}
+                        </span>
                       </span>
-                      <span className="mt-0.5 block text-[8.5px] text-mist-ghost">
-                        Active terminal · saves first
-                      </span>
-                    </span>
-                  </button>
-                  <button
-                    role="menuitem"
-                    onClick={() => void runActiveFile('new')}
-                    className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-ink-750"
-                  >
-                    <SquareTerminal size={11} className="mt-0.5 shrink-0 text-mist-faint" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[10px] font-medium text-mist-bright">
-                        Run in new terminal
-                      </span>
-                      <span className="mt-0.5 block text-[8.5px] text-mist-ghost">
-                        Fresh shell in the workspace
-                      </span>
-                    </span>
-                  </button>
-                  <button
-                    role="menuitem"
-                    onClick={() => void runActiveFile('output')}
-                    className="flex w-full items-start gap-2 rounded-md px-2 py-1.5 text-left transition-colors hover:bg-ink-750"
-                  >
-                    <ScrollText size={11} className="mt-0.5 shrink-0 text-accent" />
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[10px] font-medium text-mist-bright">
-                        Run in Output
-                      </span>
-                      <span className="mt-0.5 block text-[8.5px] text-mist-ghost">
-                        Output window · non-interactive
-                      </span>
-                    </span>
-                  </button>
+                    </button>
+                  )}
                 </div>
               )}
             </div>
@@ -553,128 +666,229 @@ export function EditorArea({ active }: { active: boolean }) {
         </div>
       )}
 
-      <div ref={containerRef} className="relative min-h-0 flex-1">
-        {activeTab ? (
-          activeTab.kind === 'image' ? (
-            <ImageViewer
-              dataUrl={activeTab.dataUrl}
-              name={activeTab.name}
-              path={activeTab.path}
-            />
-          ) : activeTab.kind === 'notebook' && activeTab.notebook ? (
-            <NotebookView tab={activeTab} />
-          ) : activeTab.kind === 'diff' ? (
-            <DiffEditor
-              height="100%"
-              theme={monacoThemeName(appTheme)}
-              original={activeTab.diffOriginal ?? ''}
-              modified={activeTab.diffModified ?? ''}
-              language={activeTab.language}
-              originalModelPath={`inmemory://him/git/orig/${encodeURIComponent(activeTab.path)}`}
-              modifiedModelPath={`inmemory://him/git/mod/${encodeURIComponent(activeTab.path)}`}
-              options={{
-                readOnly: true,
-                renderSideBySide: true,
-                minimap: { enabled: false },
-                fontFamily:
-                  '"JetBrains Mono Variable", "JetBrains Mono", "Cascadia Code", Consolas, monospace',
-                fontSize: 11.5,
-                lineHeight: 19,
-                scrollBeyondLastLine: false,
-                automaticLayout: true,
-                wordWrap: 'on',
-                renderOverviewRuler: false,
-                overviewRulerBorder: false,
-                scrollbar: { verticalScrollbarSize: 8, horizontalScrollbarSize: 8 },
-                padding: { top: 8, bottom: 12 },
-                lineNumbersMinChars: 3,
-                glyphMargin: false,
-                diffWordWrap: 'on',
+      <div ref={containerRef} className="relative flex min-h-0 flex-1">
+        <div
+          onMouseDown={() => setActiveGroup('primary')}
+          className="relative flex min-w-0 flex-1 flex-col"
+        >
+          {activeTab ? (
+            activeTab.kind === 'image' ? (
+              <ImageViewer
+                dataUrl={activeTab.dataUrl}
+                name={activeTab.name}
+                path={activeTab.path}
+              />
+            ) : activeTab.kind === 'pdf' ? (
+              <PdfViewer
+                pdfBytes={activeTab.pdfBytes}
+                name={activeTab.name}
+                path={activeTab.path}
+              />
+            ) : activeTab.kind === 'audio' ? (
+              <AudioViewer
+                audioUrl={activeTab.audioUrl}
+                audioBytes={activeTab.audioBytes}
+                name={activeTab.name}
+                path={activeTab.path}
+              />
+            ) : activeTab.kind === 'notebook' && activeTab.notebook ? (
+              <NotebookView tab={activeTab} />
+            ) : activeTab.kind === 'diff' ? (
+              <DiffEditor
+                height="100%"
+                theme={monacoThemeName(appTheme)}
+                original={activeTab.diffOriginal ?? ''}
+                modified={activeTab.diffModified ?? ''}
+                language={activeTab.language}
+                originalModelPath={`inmemory://him/git/orig/${encodeURIComponent(activeTab.path)}`}
+                modifiedModelPath={`inmemory://him/git/mod/${encodeURIComponent(activeTab.path)}`}
+                options={{
+                  readOnly: true,
+                  renderSideBySide: true,
+                  minimap: { enabled: false },
+                  fontFamily:
+                    '"JetBrains Mono Variable", "JetBrains Mono", "Cascadia Code", Consolas, monospace',
+                  fontSize: 11.5,
+                  lineHeight: 19,
+                  scrollBeyondLastLine: false,
+                  automaticLayout: true,
+                  wordWrap: 'on',
+                  renderOverviewRuler: false,
+                  overviewRulerBorder: false,
+                  scrollbar: { verticalScrollbarSize: 8, horizontalScrollbarSize: 8 },
+                  padding: { top: 8, bottom: 12 },
+                  lineNumbersMinChars: 3,
+                  glyphMargin: false,
+                  diffWordWrap: 'on',
+                }}
+              />
+            ) : markdownPreview && activeTab.language === 'markdown' ? (
+              <MarkdownPreview content={activeTab.content} />
+            ) : (
+              <Editor
+                height="100%"
+                path={modelUri(activeTab.path)}
+                language={activeTab.language}
+                value={activeTab.content}
+                theme={monacoThemeName(appTheme)}
+                onChange={(value) => {
+                  updateContent(activeTab.path, value ?? '');
+                }}
+                onMount={handleMount}
+                loading={
+                  <div className="flex h-full items-center justify-center gap-2 bg-ink-900 text-[10px] text-mist-faint">
+                    <Spinner size={11} /> Loading editor
+                  </div>
+                }
+                options={{
+                  fontFamily:
+                    '"JetBrains Mono Variable", "JetBrains Mono", "Cascadia Code", Consolas, monospace',
+                  fontSize: 12.5,
+                  lineHeight: 21,
+                  fontLigatures: true,
+                  minimap: {
+                    enabled: minimap && !splitTab,
+                    scale: 1,
+                    renderCharacters: false,
+                    maxColumn: 84,
+                    showSlider: 'mouseover',
+                  },
+                  cursorBlinking: 'smooth',
+                  cursorSmoothCaretAnimation: 'on',
+                  cursorWidth: 2,
+                  smoothScrolling: true,
+                  padding: { top: 10, bottom: 28 },
+                  scrollBeyondLastLine: false,
+                  automaticLayout: true,
+                  renderLineHighlight: 'all',
+                  renderWhitespace: 'selection',
+                  bracketPairColorization: {
+                    enabled: true,
+                    independentColorPoolPerBracketType: true,
+                  },
+                  guides: {
+                    indentation: true,
+                    bracketPairs: false,
+                    highlightActiveIndentation: true,
+                  },
+                  stickyScroll: { enabled: false },
+                  inlineSuggest: { enabled: true },
+                  wordWrap: 'off',
+                  tabSize: 2,
+                  lineNumbersMinChars: 3,
+                  glyphMargin: true,
+                  folding: true,
+                  contextmenu: true,
+                  fixedOverflowWidgets: true,
+                  scrollbar: {
+                    verticalScrollbarSize: 8,
+                    horizontalScrollbarSize: 8,
+                    useShadows: false,
+                  },
+                  overviewRulerLanes: 0,
+                  hideCursorInOverviewRuler: true,
+                  overviewRulerBorder: false,
+                  mouseWheelZoom: true,
+                  formatOnPaste: false,
+                  suggest: {
+                    showWords: true,
+                  },
+                }}
+              />
+            )
+          ) : (
+            <Welcome />
+          )}
+          {inlineSession && (
+            <InlineCtrlK
+              session={inlineSession}
+              onClose={() => {
+                setInlineSession(null);
+                window.setTimeout(() => editorRef.current?.focus(), 20);
               }}
             />
-          ) : (
-          <Editor
-            height="100%"
-            path={modelUri(activeTab.path)}
-            language={activeTab.language}
-            value={activeTab.content}
-            theme={monacoThemeName(appTheme)}
-            onChange={(value) => {
-              updateContent(activeTab.path, value ?? '');
-            }}
-            onMount={handleMount}
-            loading={
-              <div className="flex h-full items-center justify-center gap-2 bg-ink-900 text-[10px] text-mist-faint">
-                <Spinner size={11} /> Loading editor
-              </div>
-            }
-            options={{
-              fontFamily:
-                '"JetBrains Mono Variable", "JetBrains Mono", "Cascadia Code", Consolas, monospace',
-              fontSize: 12.5,
-              lineHeight: 21,
-              fontLigatures: true,
-              minimap: {
-                enabled: minimap,
-                scale: 1,
-                renderCharacters: false,
-                maxColumn: 84,
-                showSlider: 'mouseover',
-              },
-              cursorBlinking: 'smooth',
-              cursorSmoothCaretAnimation: 'on',
-              cursorWidth: 2,
-              smoothScrolling: true,
-              padding: { top: 10, bottom: 28 },
-              scrollBeyondLastLine: false,
-              automaticLayout: true,
-              renderLineHighlight: 'all',
-              renderWhitespace: 'selection',
-              bracketPairColorization: {
-                enabled: true,
-                independentColorPoolPerBracketType: true,
-              },
-              guides: {
-                indentation: true,
-                bracketPairs: false,
-                highlightActiveIndentation: true,
-              },
-              stickyScroll: { enabled: false },
-              inlineSuggest: { enabled: true },
-              wordWrap: 'off',
-              tabSize: 2,
-              lineNumbersMinChars: 3,
-              glyphMargin: true,
-              folding: true,
-              contextmenu: true,
-              fixedOverflowWidgets: true,
-              scrollbar: {
-                verticalScrollbarSize: 8,
-                horizontalScrollbarSize: 8,
-                useShadows: false,
-              },
-              overviewRulerLanes: 0,
-              hideCursorInOverviewRuler: true,
-              overviewRulerBorder: false,
-              mouseWheelZoom: true,
-              formatOnPaste: false,
-              suggest: {
-                showWords: true,
-              },
-            }}
-          />
-          )
-        ) : (
-          <Welcome />
-        )}
-        {inlineSession && (
-          <InlineCtrlK
-            session={inlineSession}
-            onClose={() => {
-              setInlineSession(null);
-              window.setTimeout(() => editorRef.current?.focus(), 20);
-            }}
-          />
+          )}
+        </div>
+
+        {splitTab && (
+          <div
+            onMouseDown={() => setActiveGroup('split')}
+            className={cn(
+              'relative flex min-w-0 flex-1 flex-col border-l border-line',
+              activeGroup === 'split' && 'ring-1 ring-inset ring-accent/25',
+            )}
+          >
+            <div className="flex h-[26px] shrink-0 items-center gap-1.5 border-b border-line bg-ink-950/60 px-2.5 text-[10px]">
+              <FileTypeIcon name={splitTab.name} size={11} />
+              <span className="min-w-0 flex-1 truncate font-medium text-mist-bright">
+                {splitTab.name}
+              </span>
+              {splitTab.dirty && <span className="h-1.5 w-1.5 rounded-full bg-sand" />}
+              <button
+                onClick={() => closeSplit()}
+                className="flex h-4 w-4 items-center justify-center rounded text-mist-ghost hover:bg-ink-750 hover:text-mist"
+                title="Close split pane"
+                aria-label="Close split pane"
+              >
+                <X size={9} />
+              </button>
+            </div>
+            <div className="min-h-0 flex-1">
+              {splitTab.kind === 'image' ? (
+                <ImageViewer
+                  dataUrl={splitTab.dataUrl}
+                  name={splitTab.name}
+                  path={splitTab.path}
+                />
+              ) : splitTab.kind === 'pdf' ? (
+                <PdfViewer
+                  pdfBytes={splitTab.pdfBytes}
+                  name={splitTab.name}
+                  path={splitTab.path}
+                />
+              ) : splitTab.kind === 'audio' ? (
+                <AudioViewer
+                  audioUrl={splitTab.audioUrl}
+                  audioBytes={splitTab.audioBytes}
+                  name={splitTab.name}
+                  path={splitTab.path}
+                />
+              ) : splitTab.kind === 'notebook' && splitTab.notebook ? (
+                <NotebookView tab={splitTab} />
+              ) : splitTab.language === 'markdown' ? (
+                <MarkdownPreview content={splitTab.content} />
+              ) : (
+                <Editor
+                  height="100%"
+                  path={
+                    activeTab && splitTab.path === activeTab.path
+                      ? `inmemory://him/split/${encodeURIComponent(splitTab.path)}`
+                      : modelUri(splitTab.path)
+                  }
+                  language={splitTab.language}
+                  value={splitTab.content}
+                  theme={monacoThemeName(appTheme)}
+                  onChange={(value) => {
+                    if (activeTab && splitTab.path === activeTab.path) return;
+                    updateContent(splitTab.path, value ?? '');
+                  }}
+                  options={{
+                    readOnly: Boolean(activeTab && splitTab.path === activeTab.path),
+                    fontFamily:
+                      '"JetBrains Mono Variable", "JetBrains Mono", "Cascadia Code", Consolas, monospace',
+                    fontSize: 12,
+                    lineHeight: 20,
+                    minimap: { enabled: false },
+                    scrollBeyondLastLine: false,
+                    automaticLayout: true,
+                    padding: { top: 8, bottom: 20 },
+                    lineNumbersMinChars: 3,
+                    scrollbar: { verticalScrollbarSize: 8, horizontalScrollbarSize: 8 },
+                  }}
+                />
+              )}
+            </div>
+          </div>
         )}
       </div>
 

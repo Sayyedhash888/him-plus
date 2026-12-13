@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { CppRunResult } from '../shared/types';
 import { cppBuildScript, cppRunCommand, detectCppToolchain } from './cppToolchain';
+import { detectGameLibsFromSource, linkerFlagsForGameLibs, readGameDevConfig } from './gameDev';
 
 // cmd expands these even inside quotes, so a path containing them must never
 // reach the generated batch file.
@@ -41,10 +42,22 @@ export function prepareCppRun(filePath: string): CppRunResult {
 
   const extension = path.extname(filePath);
   const output = path.join(path.dirname(filePath), `${path.basename(filePath, extension)}.exe`);
+  const sourceText = fs.readFileSync(filePath, 'utf8');
+  const detectedLibs = detectGameLibsFromSource(sourceText);
+  const gameCfg = readGameDevConfig(path.dirname(filePath));
+  const linkerArgs = [
+    ...linkerFlagsForGameLibs(detectedLibs, toolchain.kind),
+    ...(gameCfg?.libs || []).map((lib) =>
+      toolchain.kind === 'msvc' ? (lib.endsWith('.lib') ? lib : `${lib}.lib`) : lib.startsWith('-l') ? lib : `-l${lib}`,
+    ),
+  ];
   const script = cppBuildScript(toolchain, {
     source: filePath,
     output,
     language: extension.toLowerCase() === '.c' ? 'c' : 'cpp',
+    includeDirs: gameCfg?.includeDirs,
+    libDirs: gameCfg?.libDirs,
+    linkerArgs,
   });
   const digest = crypto.createHash('sha1').update(filePath).digest('hex').slice(0, 12);
   const scriptPath = path.join(app.getPath('temp'), `him-cpp-run-${digest}.cmd`);
