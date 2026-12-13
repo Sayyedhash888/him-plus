@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { ClipboardPaste, Copy, Trash2 } from 'lucide-react';
 import { Terminal as XTerm } from '@xterm/xterm';
 import { FitAddon } from '@xterm/addon-fit';
 import type { ITheme } from '@xterm/xterm';
@@ -52,6 +53,7 @@ export function TerminalPane({
   const consumedRef = useRef(onCommandConsumed);
   consumedRef.current = onCommandConsumed;
   const setLastTerminal = useEditorStore((state) => state.setLastTerminal);
+  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; hasSelection: boolean } | null>(null);
 
   const focusTerminal = () => {
     try {
@@ -252,14 +254,103 @@ export function TerminalPane({
     return () => window.clearTimeout(timer);
   }, [isVisible, terminal.id]);
 
+  const copySelection = async () => {
+    const selected = termRef.current?.getSelection();
+    setContextMenu(null);
+    if (!selected) return;
+    try {
+      await navigator.clipboard.writeText(selected);
+      toast('success', 'Terminal selection copied.');
+    } catch {
+      toast('error', 'Clipboard write failed.');
+    }
+    focusTerminal();
+  };
+
+  const pasteClipboard = async () => {
+    setContextMenu(null);
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text && ptyIdRef.current) {
+        await him.pty.input(ptyIdRef.current, text);
+      }
+    } catch {
+      toast('error', 'Clipboard read failed.');
+    }
+    focusTerminal();
+  };
+
   return (
     <div
       className={cn(
         'terminal-shell relative h-full min-h-0 w-full overflow-hidden',
         isVisible ? 'block' : 'hidden',
       )}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        setContextMenu({
+          x: Math.min(event.clientX, window.innerWidth - 170),
+          y: Math.min(event.clientY, window.innerHeight - 130),
+          hasSelection: Boolean(termRef.current?.hasSelection()),
+        });
+      }}
     >
       <div ref={containerRef} className="h-full w-full" />
+      {contextMenu && (
+        <>
+          <div
+            className="fixed inset-0 z-[90]"
+            onMouseDown={() => setContextMenu(null)}
+            onContextMenu={(event) => {
+              event.preventDefault();
+              setContextMenu(null);
+            }}
+          />
+          <div
+            className="fixed z-[95] w-[160px] animate-slide-down overflow-hidden rounded-md border border-line-strong bg-ink-800 p-1 shadow-panel"
+            style={{ left: contextMenu.x, top: contextMenu.y }}
+          >
+            <button
+              type="button"
+              disabled={!contextMenu.hasSelection}
+              onMouseDown={(event) => event.stopPropagation()}
+              onClick={() => void copySelection()}
+              className={cn(
+                'flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[10px] transition-colors',
+                contextMenu.hasSelection
+                  ? 'text-mist-dim hover:bg-ink-750 hover:text-mist-bright'
+                  : 'cursor-default text-mist-ghost opacity-45',
+              )}
+            >
+              <Copy size={11} className="text-mist-ghost" />
+              <span>Copy</span>
+            </button>
+            <button
+              type="button"
+              onMouseDown={(event) => event.stopPropagation()}
+              onClick={() => void pasteClipboard()}
+              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[10px] text-mist-dim transition-colors hover:bg-ink-750 hover:text-mist-bright"
+            >
+              <ClipboardPaste size={11} className="text-mist-ghost" />
+              <span>Paste</span>
+            </button>
+            <div className="my-1 h-px bg-line" />
+            <button
+              type="button"
+              onMouseDown={(event) => event.stopPropagation()}
+              onClick={() => {
+                setContextMenu(null);
+                termRef.current?.clear();
+                focusTerminal();
+              }}
+              className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[10px] text-mist-dim transition-colors hover:bg-ink-750 hover:text-mist-bright"
+            >
+              <Trash2 size={11} className="text-mist-ghost" />
+              <span>Clear terminal</span>
+            </button>
+          </div>
+        </>
+      )}
     </div>
   );
 }

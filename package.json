@@ -1,7 +1,7 @@
 {
   "name": "him-plus",
   "productName": "HIM+",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "private": true,
   "description": "HIM+ — an integrated development environment with AI agents and multi-model support.",
   "main": "dist-electron/main.cjs",

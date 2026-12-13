@@ -9,6 +9,13 @@ rather than a stable API commitment.
 
 ## [Unreleased]
 
+## [0.3.3] - 2026-12-13
+
+### Added
+
+- **File Explorer Cut, Copy & Paste:** Added `fs:copy` IPC with automatic `"name copy"` collision handling plus **Cut** (`Ctrl+X`), **Copy** (`Ctrl+C`), and **Paste** (`Ctrl+V`) in the File Explorer context menu and keyboard shortcuts (supporting single items, multi-selection, folders, and empty workspace area paste, with visual dimming for cut items).
+- **Terminal Context Menu:** Added right-click **Copy**, **Paste**, and **Clear terminal** actions to `TerminalPane.tsx`.
+
 ## [0.3.2] - 2026-12-13
 
 ### Added

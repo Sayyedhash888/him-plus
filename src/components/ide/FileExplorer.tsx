@@ -3,6 +3,7 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
+  ClipboardPaste,
   Columns2,
   Copy,
   ExternalLink,
@@ -11,6 +12,7 @@ import {
   FolderPlus,
   GitBranch,
   RefreshCw,
+  Scissors,
   Trash2,
 } from 'lucide-react';
 import type { FileNode } from '@shared/types';
@@ -94,6 +96,7 @@ export function FileExplorer() {
   const [selectedPaths, setSelectedPaths] = useState<string[]>([]);
   const [anchorPath, setAnchorPath] = useState<string | null>(null);
   const [dropTargetDir, setDropTargetDir] = useState<string | null>(null);
+  const [clipboard, setClipboard] = useState<{ mode: 'copy' | 'cut'; paths: string[] } | null>(null);
   const [busy, setBusy] = useState(false);
   const expandedRef = useRef(expanded);
   const dragPathsRef = useRef<string[]>([]);
@@ -136,6 +139,7 @@ export function FileExplorer() {
     setSelectedPaths([]);
     setAnchorPath(null);
     setDropTargetDir(null);
+    setClipboard(null);
     if (workspace) void loadDir(normalizePath(workspace), true);
   }, [workspace, loadDir]);
 
@@ -216,6 +220,11 @@ export function FileExplorer() {
   const selectedPathSet = useMemo(
     () => new Set(selectedPaths.map((item) => item.toLowerCase())),
     [selectedPaths],
+  );
+
+  const cutPathSet = useMemo(
+    () => new Set(clipboard?.mode === 'cut' ? clipboard.paths.map((item) => item.toLowerCase()) : []),
+    [clipboard],
   );
 
   const toggleFolder = (node: FileNode) => {
@@ -332,6 +341,66 @@ export function FileExplorer() {
     toast('success', nodes.length === 1 ? 'Relative path copied.' : `${nodes.length} paths copied.`);
   };
 
+  const copyToClipboard = (mode: 'copy' | 'cut', paths: string[]) => {
+    const pruned = pruneNestedSelections(paths.map((p) => normalizePath(p)));
+    if (pruned.length === 0) return;
+    setClipboard({ mode, paths: pruned });
+    toast(
+      'info',
+      pruned.length === 1
+        ? `${mode === 'cut' ? 'Cut' : 'Copied'} ${basename(pruned[0])}.`
+        : `${mode === 'cut' ? 'Cut' : 'Copied'} ${pruned.length} items.`,
+    );
+  };
+
+  const pasteIntoDir = async (targetDir: string) => {
+    if (!workspace || !clipboard || clipboard.paths.length === 0) return;
+    const cleanTarget = normalizePath(targetDir).replace(/\/+$/, '');
+    const sources = pruneNestedSelections(clipboard.paths);
+    if (clipboard.mode === 'cut' && !canDropIntoDir(sources, cleanTarget)) {
+      toast('error', 'Cannot move a folder into itself.', 'Paste');
+      return;
+    }
+    let pasted = 0;
+    const pastedPaths: string[] = [];
+    for (const src of sources) {
+      try {
+        if (clipboard.mode === 'cut') {
+          const dest = moveDestination(src, cleanTarget);
+          if (dest.toLowerCase() === src.toLowerCase()) continue;
+          await him.fs.rename(src, dest);
+          updatePathPrefix(src, dest);
+          pasted += 1;
+          pastedPaths.push(dest);
+        } else {
+          const dest = normalizePath(await him.fs.copy(src, cleanTarget));
+          pasted += 1;
+          pastedPaths.push(dest);
+        }
+      } catch (error) {
+        toast('error', cleanErrorMessage(error), `Could not paste ${basename(src)}`);
+      }
+    }
+    if (pasted > 0) {
+      if (clipboard.mode === 'cut') {
+        setClipboard(null);
+      }
+      const rootNorm = normalizePath(workspace).replace(/\/+$/, '').toLowerCase();
+      if (cleanTarget.toLowerCase() !== rootNorm) {
+        setExpanded((prev) => new Set(prev).add(cleanTarget));
+      }
+      await loadDir(cleanTarget);
+      setSelectedPaths(pastedPaths);
+      if (pastedPaths.length === 1) {
+        const srcNode = nodeByPath.get(sources[0].toLowerCase());
+        setSelectedNode({ path: pastedPaths[0], isDirectory: Boolean(srcNode?.isDirectory) });
+      }
+      useCoreStore.getState().bumpFs();
+      void useCoreStore.getState().refreshGit();
+      toast('success', pasted === 1 ? `Pasted ${basename(pastedPaths[0])}.` : `Pasted ${pasted} items.`);
+    }
+  };
+
   const handleMoveIntoDir = async (targetDir: string) => {
     const sources = pruneNestedSelections(dragPathsRef.current);
     dragPathsRef.current = [];
@@ -418,6 +487,7 @@ export function FileExplorer() {
           (selectedNode &&
             selectedNode.path.replaceAll('\\', '/').toLowerCase() === normalized.toLowerCase()),
       );
+      const isCut = cutPathSet.has(normalized.toLowerCase());
       const dropDir = node.isDirectory ? normalized : dirname(normalized);
       const isDropTarget =
         node.isDirectory &&
@@ -491,13 +561,14 @@ export function FileExplorer() {
               setSelectedNode({ path: normalized, isDirectory: node.isDirectory });
               setContextMenu({
                 x: Math.min(event.clientX, window.innerWidth - 210),
-                y: Math.min(event.clientY, window.innerHeight - 230),
+                y: Math.min(event.clientY, window.innerHeight - 320),
                 node,
               });
             }}
             title={relative}
             className={cn(
               'group flex h-[23px] cursor-default select-none items-center gap-1 pr-2 text-[10.5px] outline-none transition-colors',
+              isCut && 'opacity-50',
               isDropTarget
                 ? 'bg-accent/20 text-mist-bright ring-1 ring-inset ring-accent/60'
                 : isActive
@@ -629,12 +700,33 @@ export function FileExplorer() {
       className="flex h-full min-h-0 flex-col bg-ink-850/45 outline-none"
       tabIndex={0}
       onKeyDown={(event) => {
+        if (dialog) return;
+        const mod = event.ctrlKey || event.metaKey;
         if (event.key === 'Escape') {
-          setSelectedPaths([]);
-          setSelectedNode(null);
-        } else if (event.key === 'Delete' && selectedNodesForAction.length > 0 && !dialog) {
+          if (clipboard) setClipboard(null);
+          else {
+            setSelectedPaths([]);
+            setSelectedNode(null);
+          }
+        } else if (event.key === 'Delete' && selectedNodesForAction.length > 0) {
           event.preventDefault();
           setDeleteTargets(selectedNodesForAction);
+        } else if (mod && event.key.toLowerCase() === 'c' && selectedNodesForAction.length > 0) {
+          event.preventDefault();
+          copyToClipboard(
+            'copy',
+            selectedNodesForAction.map((n) => n.path),
+          );
+        } else if (mod && event.key.toLowerCase() === 'x' && selectedNodesForAction.length > 0) {
+          event.preventDefault();
+          copyToClipboard(
+            'cut',
+            selectedNodesForAction.map((n) => n.path),
+          );
+        } else if (mod && event.key.toLowerCase() === 'v' && workspace && clipboard) {
+          event.preventDefault();
+          const target = resolveExplorerCreateDir(workspace, selectedNode);
+          void pasteIntoDir(target);
         }
       }}
     >
@@ -707,7 +799,7 @@ export function FileExplorer() {
           setSelectedPaths([]);
           setContextMenu({
             x: Math.min(event.clientX, window.innerWidth - 210),
-            y: Math.min(event.clientY, window.innerHeight - 230),
+            y: Math.min(event.clientY, window.innerHeight - 260),
             node: null,
           });
         }}
@@ -790,8 +882,65 @@ export function FileExplorer() {
                 openDialog('folder', base);
               }}
             />
+            {!contextMenu.node && (
+              <>
+                <div className="my-1 h-px bg-line" />
+                <ContextItem
+                  icon={<ClipboardPaste size={11} />}
+                  label={clipboard ? `Paste (${clipboard.paths.length})` : 'Paste'}
+                  shortcut="Ctrl+V"
+                  disabled={!clipboard}
+                  onClick={() => {
+                    if (!workspace || !clipboard) return;
+                    setContextMenu(null);
+                    void pasteIntoDir(normalizePath(workspace));
+                  }}
+                />
+              </>
+            )}
             {contextMenu.node && (
               <>
+                <div className="my-1 h-px bg-line" />
+                <ContextItem
+                  icon={<Scissors size={11} />}
+                  label={selectedNodesForAction.length > 1 ? `Cut (${selectedNodesForAction.length})` : 'Cut'}
+                  shortcut="Ctrl+X"
+                  onClick={() => {
+                    const targets =
+                      selectedNodesForAction.length > 1
+                        ? selectedNodesForAction.map((n) => n.path)
+                        : [contextMenu.node!.path];
+                    copyToClipboard('cut', targets);
+                    setContextMenu(null);
+                  }}
+                />
+                <ContextItem
+                  icon={<Copy size={11} />}
+                  label={selectedNodesForAction.length > 1 ? `Copy (${selectedNodesForAction.length})` : 'Copy'}
+                  shortcut="Ctrl+C"
+                  onClick={() => {
+                    const targets =
+                      selectedNodesForAction.length > 1
+                        ? selectedNodesForAction.map((n) => n.path)
+                        : [contextMenu.node!.path];
+                    copyToClipboard('copy', targets);
+                    setContextMenu(null);
+                  }}
+                />
+                <ContextItem
+                  icon={<ClipboardPaste size={11} />}
+                  label={clipboard ? `Paste (${clipboard.paths.length})` : 'Paste'}
+                  shortcut="Ctrl+V"
+                  disabled={!clipboard}
+                  onClick={() => {
+                    if (!workspace || !clipboard) return;
+                    const base = contextMenu.node!.isDirectory
+                      ? contextMenu.node!.path
+                      : dirname(contextMenu.node!.path);
+                    setContextMenu(null);
+                    void pasteIntoDir(base);
+                  }}
+                />
                 {selectedNodesForAction.length <= 1 ? (
                   <>
                     <div className="my-1 h-px bg-line" />
@@ -940,27 +1089,36 @@ export function FileExplorer() {
 function ContextItem({
   icon,
   label,
+  shortcut,
   danger,
+  disabled,
   onClick,
 }: {
   icon: ReactNode;
   label: string;
+  shortcut?: string;
   danger?: boolean;
+  disabled?: boolean;
   onClick(): void;
 }) {
   return (
     <button
+      type="button"
+      disabled={disabled}
       onMouseDown={(event) => event.stopPropagation()}
       onClick={onClick}
       className={cn(
         'flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[10px] transition-colors',
-        danger
-          ? 'text-coral-soft hover:bg-coral-deep/40'
-          : 'text-mist-dim hover:bg-ink-750 hover:text-mist-bright',
+        disabled
+          ? 'cursor-default text-mist-ghost opacity-45'
+          : danger
+            ? 'text-coral-soft hover:bg-coral-deep/40'
+            : 'text-mist-dim hover:bg-ink-750 hover:text-mist-bright',
       )}
     >
-      <span className={danger ? 'text-coral/80' : 'text-mist-ghost'}>{icon}</span>
-      {label}
+      <span className={danger && !disabled ? 'text-coral/80' : 'text-mist-ghost'}>{icon}</span>
+      <span className="flex-1 truncate">{label}</span>
+      {shortcut && <span className="font-mono text-[8.5px] text-mist-ghost">{shortcut}</span>}
     </button>
   );
 }

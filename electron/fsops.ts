@@ -391,6 +391,36 @@ export function registerFsIpc(): void {
         : friendlyFsError(error, 'Rename', from);
     }
   });
+  ipcMain.handle('fs:copy', async (_event, sourcePath: string, targetDir: string) => {
+    const from = guardPath(assertString(sourcePath, 'Path'));
+    const destDir = guardPath(assertString(targetDir, 'Target directory'));
+    try {
+      const stat = await fs.stat(from);
+      const rel = path.relative(from, destDir);
+      if (stat.isDirectory() && rel !== '..' && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel)) {
+        throw new Error('Cannot copy a folder into itself.');
+      }
+      await fs.mkdir(destDir, { recursive: true });
+      const parsed = path.parse(from);
+      let candidate = path.join(destDir, parsed.base);
+      if (await pathExists(candidate)) {
+        const ext = stat.isDirectory() ? '' : parsed.ext;
+        const stem = stat.isDirectory() ? parsed.base : parsed.name;
+        for (let i = 1; i < 1000; i += 1) {
+          const suffix = i === 1 ? ' copy' : ` copy ${i}`;
+          const next = path.join(destDir, `${stem}${suffix}${ext}`);
+          if (!(await pathExists(next))) {
+            candidate = next;
+            break;
+          }
+        }
+      }
+      await fs.cp(from, candidate, { recursive: true, force: false, errorOnExist: true });
+      return candidate.replaceAll('\\', '/');
+    } catch (error) {
+      throw friendlyFsError(error, 'Copy', from);
+    }
+  });
   ipcMain.handle('fs:trash', async (_event, target: string) => {
     const resolved = guardPath(assertString(target, 'Path'));
     try {

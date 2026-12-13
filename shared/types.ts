@@ -863,6 +863,7 @@ export interface HimApi {
     writeFile(path: string, content: string): Promise<void>;
     create(path: string, kind: 'file' | 'directory'): Promise<void>;
     rename(oldPath: string, newPath: string): Promise<void>;
+    copy(sourcePath: string, targetDir: string): Promise<string>;
     trash(path: string): Promise<void>;
     exists(path: string): Promise<boolean>;
     listFiles(root: string, limit?: number): Promise<string[]>;

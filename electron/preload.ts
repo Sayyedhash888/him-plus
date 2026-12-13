@@ -115,6 +115,8 @@ const api: HimApi = {
     create: (target, kind) => ipcRenderer.invoke('fs:create', target, kind) as Promise<void>,
     rename: (oldPath, newPath) =>
       ipcRenderer.invoke('fs:rename', oldPath, newPath) as Promise<void>,
+    copy: (sourcePath, targetDir) =>
+      ipcRenderer.invoke('fs:copy', sourcePath, targetDir) as Promise<string>,
     trash: (target) => ipcRenderer.invoke('fs:trash', target) as Promise<void>,
     exists: (target) => ipcRenderer.invoke('fs:exists', target) as Promise<boolean>,
     listFiles: (root, limit) =>
