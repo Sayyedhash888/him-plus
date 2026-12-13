@@ -651,6 +651,11 @@ export interface GameProjectInfo {
   projectDir: string;
 }
 
+export interface LaunchTarget {
+  workspace: string;
+  file: string | null;
+}
+
 export interface PtyDataEvent {
   id: string;
   chunk: string;
@@ -1046,6 +1051,8 @@ export interface HimApi {
     openExternal(url: string): Promise<void>;
     showItemInFolder(path: string): void;
     initialWorkspace(): Promise<string | null>;
+    initialLaunch(): Promise<LaunchTarget | null>;
+    onOpenTarget(callback: (target: LaunchTarget) => void): () => void;
   };
 }
 

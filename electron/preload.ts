@@ -79,6 +79,7 @@ import type {
   GitDiffResult,
   GitCommitInput,
   GitCommitResult,
+  LaunchTarget,
   WorktreeResult,
 } from '../shared/types';
 
@@ -444,6 +445,14 @@ const api: HimApi = {
     showItemInFolder: (itemPath) => ipcRenderer.send('app:showItemInFolder', itemPath),
     initialWorkspace: () =>
       ipcRenderer.invoke('app:initialWorkspace') as Promise<string | null>,
+    initialLaunch: () =>
+      ipcRenderer.invoke('app:initialLaunch') as Promise<LaunchTarget | null>,
+    onOpenTarget: (callback: (target: LaunchTarget) => void) => {
+      const listener = (_event: Electron.IpcRendererEvent, payload: LaunchTarget) =>
+        callback(payload);
+      ipcRenderer.on('app:openTarget', listener);
+      return () => ipcRenderer.removeListener('app:openTarget', listener);
+    },
   },
 };
 

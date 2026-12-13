@@ -25,3 +25,29 @@ foreach ($directory in @($programs, $desktop)) {
 
 Write-Output "Start Menu: $programs"
 Write-Output "Desktop: $desktop"
+
+# Use .NET Registry API so the literal `*` key for all files is never treated as a wildcard.
+$contextMenus = @(
+  @{ SubKey = 'Software\Classes\Directory\Background\shell\HIMPlus'; Arg = '%V' },
+  @{ SubKey = 'Software\Classes\Directory\shell\HIMPlus'; Arg = '%1' },
+  @{ SubKey = 'Software\Classes\*\shell\HIMPlus'; Arg = '%1' }
+)
+
+foreach ($entry in $contextMenus) {
+  $key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey($entry.SubKey, $true)
+  try {
+    $key.SetValue('', 'Open with HIM+')
+    if (Test-Path -LiteralPath $icon) {
+      $key.SetValue('Icon', "`"$icon`"")
+    }
+    $cmdKey = $key.CreateSubKey('command', $true)
+    try {
+      $cmdKey.SetValue('', "`"$target`" `"$($entry.Arg)`"")
+    } finally {
+      $cmdKey.Close()
+    }
+  } finally {
+    $key.Close()
+  }
+  Write-Output "Context menu: HKCU\$($entry.SubKey)"
+}

@@ -24,7 +24,8 @@ import { registerWebIpc } from './web';
 import { registerWatchIpc, stopWatching } from './watcher';
 import { disposeMcpClients, registerMcpIpc } from './mcp';
 import { getTheme } from '../src/lib/themes';
-import type { ConfirmOptions } from '../shared/types';
+import { parseLaunchTarget } from './launchArgs';
+import type { ConfirmOptions, LaunchTarget } from '../shared/types';
 
 app.setName('HIM+');
 if (process.env.HIM_CONFIG_DIR) {
@@ -34,24 +35,24 @@ app.setAppUserModelId('com.himplus.desktop');
 
 let mainWindow: BrowserWindow | null = null;
 let configStore: ConfigStore;
-let initialWorkspace: string | null = null;
-
-{
-  const index = process.argv.findIndex((arg) => arg === '--workspace' || arg === '-w');
-  const candidate = index >= 0 ? process.argv[index + 1] : '';
-  if (candidate && !candidate.startsWith('-')) {
-    initialWorkspace = path.resolve(candidate);
-  }
-}
+let initialLaunch: LaunchTarget | null = parseLaunchTarget(process.argv, {
+  isPackaged: app.isPackaged,
+});
 
 const singleInstanceLock = app.requestSingleInstanceLock();
 if (!singleInstanceLock) {
   app.quit();
 } else {
-  app.on('second-instance', () => {
+  app.on('second-instance', (_event, commandLine) => {
+    const target = parseLaunchTarget(commandLine, { isPackaged: app.isPackaged });
     if (mainWindow) {
       if (mainWindow.isMinimized()) mainWindow.restore();
       mainWindow.focus();
+      if (target && !mainWindow.webContents.isDestroyed()) {
+        mainWindow.webContents.send('app:openTarget', target);
+      }
+    } else if (target) {
+      initialLaunch = target;
     }
   });
 }
@@ -115,9 +116,15 @@ function registerAppIpc(): void {
   ipcMain.handle('window:isMaximized', () => mainWindow?.isMaximized() ?? false);
 
   ipcMain.handle('app:initialWorkspace', () => {
-    const workspace = initialWorkspace;
-    initialWorkspace = null;
+    const workspace = initialLaunch?.workspace ?? null;
+    if (initialLaunch && !initialLaunch.file) initialLaunch = null;
     return workspace;
+  });
+
+  ipcMain.handle('app:initialLaunch', () => {
+    const launch = initialLaunch;
+    initialLaunch = null;
+    return launch;
   });
 
   ipcMain.handle('app:openExternal', async (_event, url: string) => {

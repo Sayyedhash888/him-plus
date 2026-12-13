@@ -17,6 +17,23 @@ import { startLspBridge } from './lsp';
 import { startWorkspaceWatcher } from './watcher';
 
 let bootPromise: Promise<void> | null = null;
+let openTargetListening = false;
+
+async function handleLaunchTarget(target: { workspace: string; file: string | null }): Promise<void> {
+  const currentWorkspace = useCoreStore.getState().workspace;
+  const sameWorkspace =
+    Boolean(currentWorkspace) &&
+    currentWorkspace!.replaceAll('\\', '/').replace(/\/+$/, '').toLowerCase() ===
+      target.workspace.replaceAll('\\', '/').replace(/\/+$/, '').toLowerCase();
+
+  if (!sameWorkspace) {
+    await openWorkspace(target.workspace, { silent: false, remember: true });
+  }
+  if (target.file) {
+    useCoreStore.getState().setMode('ide');
+    await useEditorStore.getState().openFile(target.file);
+  }
+}
 
 export function bootstrap(): Promise<void> {
   if (bootPromise) return bootPromise;
@@ -31,10 +48,20 @@ export function bootstrap(): Promise<void> {
       await hydrateChats();
       startChatSync();
       startLspBridge();
-      const launchWorkspace = await him.app.initialWorkspace();
-      const targetWorkspace = launchWorkspace || config.lastWorkspace;
+      if (!openTargetListening) {
+        openTargetListening = true;
+        him.app.onOpenTarget((target) => {
+          void handleLaunchTarget(target);
+        });
+      }
+      const launch = await him.app.initialLaunch();
+      const targetWorkspace = launch?.workspace || config.lastWorkspace;
       if (targetWorkspace) {
         await openWorkspace(targetWorkspace, { silent: true, remember: true });
+      }
+      if (launch?.file) {
+        useCoreStore.getState().setMode('ide');
+        await useEditorStore.getState().openFile(launch.file);
       }
       useCoreStore.getState().setBooted(true);
     } catch (error) {
