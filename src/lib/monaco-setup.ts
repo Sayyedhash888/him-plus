@@ -6,6 +6,7 @@ import cssWorker from 'monaco-editor/esm/vs/language/css/css.worker?worker';
 import htmlWorker from 'monaco-editor/esm/vs/language/html/html.worker?worker';
 import tsWorker from 'monaco-editor/esm/vs/language/typescript/ts.worker?worker';
 import { THEMES, monacoThemeName, type AppTheme } from './themes';
+import { cppCompletionSpecs, matchCppAbbrev } from './cppSnippets';
 
 self.MonacoEnvironment = {
   getWorker(_workerId: string, label: string) {
@@ -407,6 +408,123 @@ try {
   registerGameLanguages();
 } catch (error) {
   console.warn('[monaco] game language registration failed', error);
+}
+
+try {
+  monaco.languages.registerCompletionItemProvider('cpp', {
+    triggerCharacters: ['!'],
+    provideCompletionItems(model, position) {
+      const lineBefore = model.getValueInRange({
+        startLineNumber: position.lineNumber,
+        startColumn: 1,
+        endLineNumber: position.lineNumber,
+        endColumn: position.column,
+      });
+      const lineAfter = model.getValueInRange({
+        startLineNumber: position.lineNumber,
+        startColumn: position.column,
+        endLineNumber: position.lineNumber,
+        endColumn: model.getLineMaxColumn(position.lineNumber),
+      });
+      const specs = cppCompletionSpecs(lineBefore, position.lineNumber, position.column, lineAfter);
+      return {
+        suggestions: specs.map((spec) => ({
+          label: spec.label,
+          kind: monaco.languages.CompletionItemKind.Snippet,
+          detail: spec.detail,
+          documentation: { value: `\`\`\`cpp\n${spec.documentation}\n\`\`\`` },
+          filterText: spec.filterText,
+          sortText: spec.sortText,
+          preselect: spec.preselect,
+          insertText: spec.insertText,
+          insertTextRules: monaco.languages.CompletionItemInsertTextRule.InsertAsSnippet,
+          range: new monaco.Range(
+            spec.startLineNumber,
+            spec.startColumn,
+            spec.endLineNumber,
+            spec.endColumn,
+          ),
+        })),
+      };
+    },
+  });
+} catch (error) {
+  console.warn('[monaco] cpp abbreviation registration failed', error);
+}
+
+/**
+ * Enables direct Tab expansion for C++ `!` and `!!!` abbreviations even when
+ * the Monaco autocomplete popup is closed or dismissed.
+ */
+export function attachCppAbbrev(editor: monaco.editor.IStandaloneCodeEditor): void {
+  const abbrevCtx = editor.createContextKey<boolean>('himCppAbbrev', false);
+
+  const matchAtCursor = () => {
+    const model = editor.getModel();
+    const position = editor.getPosition();
+    if (!model || !position || model.getLanguageId() !== 'cpp') return null;
+    const lineBefore = model.getValueInRange({
+      startLineNumber: position.lineNumber,
+      startColumn: 1,
+      endLineNumber: position.lineNumber,
+      endColumn: position.column,
+    });
+    const lineAfter = model.getValueInRange({
+      startLineNumber: position.lineNumber,
+      startColumn: position.column,
+      endLineNumber: position.lineNumber,
+      endColumn: model.getLineMaxColumn(position.lineNumber),
+    });
+    const match = matchCppAbbrev(lineBefore, lineAfter);
+    return match?.exact && match.snippet ? { match, position } : null;
+  };
+
+  const sync = () => {
+    abbrevCtx.set(Boolean(matchAtCursor()));
+  };
+
+  const d1 = editor.onDidChangeCursorPosition(sync);
+  const d2 = editor.onDidChangeModelContent(sync);
+  const d3 = editor.onDidChangeModel(sync);
+  sync();
+
+  editor.addCommand(
+    monaco.KeyCode.Tab,
+    () => {
+      const hit = matchAtCursor();
+      if (!hit || !hit.match.snippet) return;
+      const snippetController = editor.getContribution('snippetController2') as {
+        insert?(template: string, opts?: { overwriteBefore?: number; adjustWhitespace?: boolean }): void;
+      } | null;
+      if (snippetController?.insert) {
+        snippetController.insert(hit.match.snippet, {
+          overwriteBefore: hit.match.bangCount,
+          adjustWhitespace: false,
+        });
+      } else {
+        const plain = hit.match.snippet.replace('$0', '');
+        editor.executeEdits('him.cppAbbrev', [
+          {
+            range: new monaco.Range(
+              hit.position.lineNumber,
+              hit.match.startColumn,
+              hit.position.lineNumber,
+              hit.position.column,
+            ),
+            text: plain,
+          },
+        ]);
+      }
+      sync();
+    },
+    'editorTextFocus && !suggestWidgetVisible && !inSnippetMode && himCppAbbrev',
+  );
+
+  editor.onDidDispose(() => {
+    d1.dispose();
+    d2.dispose();
+    d3.dispose();
+  });
 }
 
 export { monaco };

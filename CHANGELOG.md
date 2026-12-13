@@ -13,6 +13,10 @@ rather than a stable API commitment.
 
 ### Added
 
+- **C++ Boilerplate Abbreviations (`!` / `!!!`):** Typing `!` or `!!!` in a C++
+  file opens Emmet-style boilerplate completion and expands on `Tab` / `Enter`
+  (`!` for minimal `#include <iostream>` + `int main()`, `!!!` for full C++20
+  `std::span` + fast I/O + `try/catch` application template).
 - **Branding update — HIM+ UDE & HIM+ IDE:** Rebranded the primary workbench to
   **HIM+ UDE (Unified Development Environment)** across the header, window title,
   About page, shortcuts (`HIM+ UDE.lnk`), and Windows Explorer context menu

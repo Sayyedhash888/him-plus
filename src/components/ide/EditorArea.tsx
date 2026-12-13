@@ -23,7 +23,7 @@ import { useCoreStore } from '../../store/core';
 import { useConfigStore } from '../../store/config';
 import { useEditorStore, activeTabFrom, splitTabFrom } from '../../store/editor';
 import { useSessionStore } from '../../store/sessions';
-import { monaco } from '../../lib/monaco-setup';
+import { attachCppAbbrev, monaco } from '../../lib/monaco-setup';
 import { registerActiveEditor } from '../../lib/editorBridge';
 import {
   cn,
@@ -358,6 +358,7 @@ export function EditorArea({ active }: { active: boolean }) {
       if (!line || !tab || (tab.kind && tab.kind !== 'text')) return;
       useDebugStore.getState().toggleBreakpoint(tab.path, line);
     });
+    attachCppAbbrev(editor);
     registerActiveEditor(editor, activeTabFrom(useEditorStore.getState())?.path || null);
     window.setTimeout(updateProblems, 500);
   }, [setCursor, updateProblems]);
@@ -435,6 +436,7 @@ export function EditorArea({ active }: { active: boolean }) {
       overviewRulerBorder: false,
       mouseWheelZoom: true,
       formatOnPaste: false,
+      tabCompletion: 'on',
       suggest: {
         showWords: true,
       },
@@ -1006,6 +1008,7 @@ export function EditorArea({ active }: { active: boolean }) {
                   value={splitTab.content}
                   theme={monacoThemeName(appTheme)}
                   onChange={handleSplitChange}
+                  onMount={attachCppAbbrev}
                   options={splitEditorOptions}
                 />
               )}
