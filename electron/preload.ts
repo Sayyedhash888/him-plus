@@ -375,8 +375,10 @@ const api: HimApi = {
   pty: {
     create: (cwd: string, cols?: number, rows?: number) =>
       ipcRenderer.invoke('pty:create', cwd, cols, rows) as Promise<PtyCreateResult>,
-    input: (id: string, data: string) =>
-      ipcRenderer.invoke('pty:input', id, data) as Promise<void>,
+    input: (id: string, data: string) => {
+      ipcRenderer.send('pty:input', id, data);
+      return Promise.resolve();
+    },
     runCommand: (id: string, command: string) =>
       ipcRenderer.invoke('pty:runCommand', id, command) as Promise<PtyRunResult>,
     interrupt: (id: string) =>

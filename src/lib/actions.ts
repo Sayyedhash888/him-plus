@@ -44,7 +44,7 @@ export function bootstrap(): Promise<void> {
         throw new Error(useConfigStore.getState().loadError || 'Could not load configuration.');
       }
       const config = useConfigStore.getState().config!;
-      useCoreStore.getState().setMode(config.prefs.mode);
+      useCoreStore.getState().setMode(config.prefs.disableAgentMode ? 'ide' : config.prefs.mode);
       await hydrateChats();
       startChatSync();
       startLspBridge();
@@ -72,7 +72,8 @@ export function bootstrap(): Promise<void> {
 }
 
 export function switchMode(mode: 'agent' | 'ide'): void {
-  useCoreStore.getState().setMode(mode);
+  const disabled = useConfigStore.getState().config?.prefs.disableAgentMode === true;
+  useCoreStore.getState().setMode(disabled ? 'ide' : mode);
 }
 
 export function toggleMode(): void {

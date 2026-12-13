@@ -370,6 +370,7 @@ export function registerPtyIpc(): void {
       throw new Error((error as Error).message || 'Could not start a PTY terminal.');
     }
   });
+  ipcMain.on('pty:input', (_event, id: string, data: string) => writePty(id, data));
   ipcMain.handle('pty:input', (_event, id: string, data: string) => writePty(id, data));
   ipcMain.handle('pty:runCommand', (_event, id: string, command: string) =>
     runPtyCommand(id, command),

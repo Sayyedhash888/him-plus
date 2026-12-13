@@ -9,6 +9,23 @@ rather than a stable API commitment.
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-13
+
+### Added
+
+- **Disable Agent mode setting:** Added a **Disable Agent mode** toggle under
+  Settings → Appearance to hide Mission Control / Agent mode and the IDE AI
+  chat sidebar for a pure code-editor IDE layout.
+
+### Fixed
+
+- **Eliminated typing input lag:** Memoized Monaco editor options/callbacks and
+  switched to `defaultValue` + external-change-only syncing in `EditorArea.tsx`
+  so keystrokes no longer trigger `editor.updateOptions()` or re-attach
+  `onDidChangeModelContent` on every character; also switched `pty:input` to
+  one-way `ipcRenderer.send` and restricted PTY compiler diagnostic parsing to
+  active command runs.
+
 ## [0.3.1] - 2026-12-13
 
 ### Added

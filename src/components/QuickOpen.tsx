@@ -43,6 +43,9 @@ export function QuickOpen() {
   const setQuickOpen = useCoreStore((state) => state.setQuickOpen);
   const workspace = useCoreStore((state) => state.workspace);
   const files = useCoreStore((state) => state.workspaceFiles);
+  const disableAgentMode = useConfigStore(
+    (state) => state.config?.prefs.disableAgentMode === true,
+  );
   const [query, setQuery] = useState('');
   const [index, setIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -59,28 +62,32 @@ export function QuickOpen() {
 
   const commands = useMemo<PaletteCommand[]>(() => {
     const list: PaletteCommand[] = [
-      {
-        id: 'mode:toggle',
-        label: 'View: Toggle Agent / IDE Mode',
-        shortcut: 'Ctrl+Shift+M',
-        run: () => toggleMode(),
-      },
-      {
-        id: 'agent:new',
-        label: 'Agent: New Session',
-        run: () => {
-          switchMode('agent');
-          void createAgent();
-        },
-      },
-      {
-        id: 'agent:compact',
-        label: 'Agent: Compress Active Session',
-        run: () => {
-          const id = useSessionStore.getState().activeId;
-          if (id) compactAgent(id);
-        },
-      },
+      ...(disableAgentMode
+        ? []
+        : [
+            {
+              id: 'mode:toggle',
+              label: 'View: Toggle Agent / IDE Mode',
+              shortcut: 'Ctrl+Shift+M',
+              run: () => toggleMode(),
+            },
+            {
+              id: 'agent:new',
+              label: 'Agent: New Session',
+              run: () => {
+                switchMode('agent');
+                void createAgent();
+              },
+            },
+            {
+              id: 'agent:compact',
+              label: 'Agent: Compress Active Session',
+              run: () => {
+                const id = useSessionStore.getState().activeId;
+                if (id) compactAgent(id);
+              },
+            },
+          ]),
       {
         id: 'workspace:open',
         label: 'File: Open Workspace Folder…',
@@ -166,7 +173,7 @@ export function QuickOpen() {
       });
     }
     return list;
-  }, []);
+  }, [disableAgentMode]);
 
   const fileResults = useMemo(() => {
     if (isCommandMode) return [];

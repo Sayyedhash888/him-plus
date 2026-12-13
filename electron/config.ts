@@ -1,4 +1,4 @@
-﻿import { app, safeStorage } from 'electron';
+import { app, safeStorage } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import type {
@@ -17,6 +17,7 @@ export function defaultConfig(): AppConfig {
     defaults: { primary: null, fast: null, planning: null },
     prefs: {
       mode: 'agent',
+      disableAgentMode: false,
       minimap: true,
       theme: 'onyx',
       keyboardSound: true,
@@ -265,7 +266,8 @@ export function normalizeConfig(raw: unknown): AppConfig {
       planning: normalizeModelRef(defaultsRaw.planning),
     },
     prefs: {
-      mode: prefsRaw.mode === 'ide' ? 'ide' : 'agent',
+      mode: prefsRaw.disableAgentMode === true || prefsRaw.mode === 'ide' ? 'ide' : 'agent',
+      disableAgentMode: prefsRaw.disableAgentMode === true,
       minimap: prefsRaw.minimap !== false,
       theme:
         typeof prefsRaw.theme === 'string' && prefsRaw.theme.trim()

@@ -46,8 +46,10 @@ export const useCoreStore = create<CoreStore>()((set, get) => ({
   quickOpenPrefix: '',
   setBooted: (booted, error) => set({ booted, bootError: error }),
   setMode: (mode) => {
-    set({ mode });
-    useConfigStore.getState().setPrefs({ mode });
+    const disabled = useConfigStore.getState().config?.prefs.disableAgentMode === true;
+    const nextMode: Mode = disabled ? 'ide' : mode;
+    set({ mode: nextMode });
+    useConfigStore.getState().setPrefs({ mode: nextMode });
   },
   setWorkspace: (path) => set({ workspace: path, git: null, workspaceFiles: [] }),
   setGit: (git) => set({ git }),

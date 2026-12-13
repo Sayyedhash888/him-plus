@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Editor from '@monaco-editor/react';
 import { DiffEditor } from '@monaco-editor/react';
 import {
@@ -80,6 +80,9 @@ export function EditorArea({ active }: { active: boolean }) {
   const workspace = useCoreStore((state) => state.workspace);
   const fsRevision = useCoreStore((state) => state.fsRevision);
   const minimap = useConfigStore((state) => state.config?.prefs.minimap !== false);
+  const disableAgentMode = useConfigStore(
+    (state) => state.config?.prefs.disableAgentMode === true,
+  );
   const appTheme = useAppTheme();
   const activeSession = useSessionStore((state) =>
     state.sessions.find((session) => session.id === state.activeId) || null,
@@ -88,6 +91,12 @@ export function EditorArea({ active }: { active: boolean }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const tabBarRef = useRef<HTMLDivElement>(null);
   const cursorDisposable = useRef<Monaco.IDisposable | null>(null);
+  const cursorRafRef = useRef<number | null>(null);
+  const lastEmittedContentRef = useRef<string | null>(null);
+  const activeTabPathRef = useRef<string | null>(null);
+  const splitTabPathRef = useRef<string | null>(null);
+  activeTabPathRef.current = activeTab?.path ?? null;
+  splitTabPathRef.current = splitTab?.path ?? null;
   const [inlineSession, setInlineSession] = useState<InlineSession | null>(null);
   const [pendingClose, setPendingClose] = useState<string | null>(null);
   const [savingClose, setSavingClose] = useState(false);
@@ -234,10 +243,35 @@ export function EditorArea({ active }: { active: boolean }) {
 
   useEffect(() => {
     return () => {
+      if (cursorRafRef.current !== null) {
+        cancelAnimationFrame(cursorRafRef.current);
+        cursorRafRef.current = null;
+      }
       cursorDisposable.current?.dispose();
       registerActiveEditor(null, null);
     };
   }, []);
+
+  // Sync external file content updates (reloadFromDisk, revert, agent writes) without
+  // feeding every keystroke back through @monaco-editor/react's controlled `value` prop.
+  useEffect(() => {
+    const editor = editorRef.current;
+    if (!editor || !activeTab || (activeTab.kind && activeTab.kind !== 'text')) return;
+    if (lastEmittedContentRef.current === activeTab.content) return;
+    const model = editor.getModel();
+    if (!model || model.uri.toString() !== modelUri(activeTab.path)) return;
+    if (model.getValue() !== activeTab.content) {
+      editor.executeEdits('external-sync', [
+        {
+          range: model.getFullModelRange(),
+          text: activeTab.content,
+          forceMoveMarkers: true,
+        },
+      ]);
+      editor.pushUndoStop();
+    }
+    lastEmittedContentRef.current = activeTab.content;
+  }, [activeTab?.path, activeTab?.content]);
 
   openInlineRef.current = () => {
     const editor = editorRef.current;
@@ -298,11 +332,16 @@ export function EditorArea({ active }: { active: boolean }) {
     });
   };
 
-  const handleMount = (editor: Monaco.editor.IStandaloneCodeEditor) => {
+  const handleMount = useCallback((editor: Monaco.editor.IStandaloneCodeEditor) => {
     editorRef.current = editor;
     cursorDisposable.current?.dispose();
     cursorDisposable.current = editor.onDidChangeCursorPosition((event) => {
-      setCursor(event.position.lineNumber, event.position.column);
+      const { lineNumber, column } = event.position;
+      if (cursorRafRef.current !== null) cancelAnimationFrame(cursorRafRef.current);
+      cursorRafRef.current = requestAnimationFrame(() => {
+        cursorRafRef.current = null;
+        setCursor(lineNumber, column);
+      });
     });
     editor.addAction({
       id: 'him.inlineEdit',
@@ -321,7 +360,105 @@ export function EditorArea({ active }: { active: boolean }) {
     });
     registerActiveEditor(editor, activeTabFrom(useEditorStore.getState())?.path || null);
     window.setTimeout(updateProblems, 500);
-  };
+  }, [setCursor, updateProblems]);
+
+  const handlePrimaryChange = useCallback(
+    (value: string | undefined) => {
+      const targetPath = activeTabPathRef.current;
+      if (!targetPath) return;
+      const next = value ?? '';
+      lastEmittedContentRef.current = next;
+      updateContent(targetPath, next);
+    },
+    [updateContent],
+  );
+
+  const handleSplitChange = useCallback(
+    (value: string | undefined) => {
+      const targetPath = splitTabPathRef.current;
+      if (!targetPath || targetPath === activeTabPathRef.current) return;
+      updateContent(targetPath, value ?? '');
+    },
+    [updateContent],
+  );
+
+  const hasSplit = Boolean(splitTab);
+  const initialPrimaryContent = useMemo(() => activeTab?.content ?? '', [activeTab?.path]);
+  const editorOptions = useMemo<Monaco.editor.IStandaloneEditorConstructionOptions>(
+    () => ({
+      fontFamily:
+        '"JetBrains Mono Variable", "JetBrains Mono", "Cascadia Code", Consolas, monospace',
+      fontSize: 12.5,
+      lineHeight: 21,
+      fontLigatures: true,
+      minimap: {
+        enabled: minimap && !hasSplit,
+        scale: 1,
+        renderCharacters: false,
+        maxColumn: 84,
+        showSlider: 'mouseover',
+      },
+      cursorBlinking: 'smooth',
+      cursorSmoothCaretAnimation: 'on',
+      cursorWidth: 2,
+      smoothScrolling: true,
+      padding: { top: 10, bottom: 28 },
+      scrollBeyondLastLine: false,
+      automaticLayout: true,
+      renderLineHighlight: 'all',
+      renderWhitespace: 'selection',
+      bracketPairColorization: {
+        enabled: true,
+        independentColorPoolPerBracketType: true,
+      },
+      guides: {
+        indentation: true,
+        bracketPairs: false,
+        highlightActiveIndentation: true,
+      },
+      stickyScroll: { enabled: false },
+      inlineSuggest: { enabled: true },
+      wordWrap: 'off',
+      tabSize: 2,
+      lineNumbersMinChars: 3,
+      glyphMargin: true,
+      folding: true,
+      contextmenu: true,
+      fixedOverflowWidgets: true,
+      scrollbar: {
+        verticalScrollbarSize: 8,
+        horizontalScrollbarSize: 8,
+        useShadows: false,
+      },
+      overviewRulerLanes: 0,
+      hideCursorInOverviewRuler: true,
+      overviewRulerBorder: false,
+      mouseWheelZoom: true,
+      formatOnPaste: false,
+      suggest: {
+        showWords: true,
+      },
+    }),
+    [minimap, hasSplit],
+  );
+
+  const splitSameAsActive = Boolean(activeTab && splitTab && splitTab.path === activeTab.path);
+  const splitEditorOptions = useMemo<Monaco.editor.IStandaloneEditorConstructionOptions>(
+    () => ({
+      readOnly: splitSameAsActive,
+      fontFamily:
+        '"JetBrains Mono Variable", "JetBrains Mono", "Cascadia Code", Consolas, monospace',
+      fontSize: 12,
+      lineHeight: 20,
+      minimap: { enabled: false },
+      scrollBeyondLastLine: false,
+      automaticLayout: true,
+      padding: { top: 8, bottom: 20 },
+      lineNumbersMinChars: 3,
+      scrollbar: { verticalScrollbarSize: 8, horizontalScrollbarSize: 8 },
+    }),
+    [splitSameAsActive],
+  );
 
   const debugBreakpoints = useDebugStore((state) => state.breakpoints);
   const debugCurrentPath = useDebugStore((state) => state.currentPath);
@@ -508,31 +645,33 @@ export function EditorArea({ active }: { active: boolean }) {
               <Columns2 size={12} />
             </button>
           )}
-          <button
-            onClick={toggleAiPanel}
-            className={cn(
-              'flex h-7 items-center gap-1 rounded px-1.5 text-[9px] transition-colors',
-              aiPanelOpen
-                ? 'bg-accent/[0.07] text-accent-soft'
-                : 'text-mist-faint hover:bg-ink-800 hover:text-mist',
-            )}
-            title="Toggle synced AI chat panel"
-          >
-            <MessageSquare size={11} />
-            <span className="hidden lg:inline">Agent</span>
-            {activeSession && (
-              <span
-                className={cn(
-                  'h-1 w-1 rounded-full',
-                  activeSession.status === 'running'
-                    ? 'animate-pulse bg-accent'
-                    : activeSession.status === 'waiting'
-                      ? 'bg-sand'
-                      : 'bg-mint',
-                )}
-              />
-            )}
-          </button>
+          {!disableAgentMode && (
+            <button
+              onClick={toggleAiPanel}
+              className={cn(
+                'flex h-7 items-center gap-1 rounded px-1.5 text-[9px] transition-colors',
+                aiPanelOpen
+                  ? 'bg-accent/[0.07] text-accent-soft'
+                  : 'text-mist-faint hover:bg-ink-800 hover:text-mist',
+              )}
+              title="Toggle synced AI chat panel"
+            >
+              <MessageSquare size={11} />
+              <span className="hidden lg:inline">Agent</span>
+              {activeSession && (
+                <span
+                  className={cn(
+                    'h-1 w-1 rounded-full',
+                    activeSession.status === 'running'
+                      ? 'animate-pulse bg-accent'
+                      : activeSession.status === 'waiting'
+                        ? 'bg-sand'
+                        : 'bg-mint',
+                  )}
+                />
+              )}
+            </button>
+          )}
           <button
             onClick={() => setBottomOpen(!bottomOpen)}
             className={cn(
@@ -776,71 +915,16 @@ export function EditorArea({ active }: { active: boolean }) {
                 height="100%"
                 path={modelUri(activeTab.path)}
                 language={activeTab.language}
-                value={activeTab.content}
+                defaultValue={initialPrimaryContent}
                 theme={monacoThemeName(appTheme)}
-                onChange={(value) => {
-                  updateContent(activeTab.path, value ?? '');
-                }}
+                onChange={handlePrimaryChange}
                 onMount={handleMount}
                 loading={
                   <div className="flex h-full items-center justify-center gap-2 bg-ink-900 text-[10px] text-mist-faint">
                     <Spinner size={11} /> Loading editor
                   </div>
                 }
-                options={{
-                  fontFamily:
-                    '"JetBrains Mono Variable", "JetBrains Mono", "Cascadia Code", Consolas, monospace',
-                  fontSize: 12.5,
-                  lineHeight: 21,
-                  fontLigatures: true,
-                  minimap: {
-                    enabled: minimap && !splitTab,
-                    scale: 1,
-                    renderCharacters: false,
-                    maxColumn: 84,
-                    showSlider: 'mouseover',
-                  },
-                  cursorBlinking: 'smooth',
-                  cursorSmoothCaretAnimation: 'on',
-                  cursorWidth: 2,
-                  smoothScrolling: true,
-                  padding: { top: 10, bottom: 28 },
-                  scrollBeyondLastLine: false,
-                  automaticLayout: true,
-                  renderLineHighlight: 'all',
-                  renderWhitespace: 'selection',
-                  bracketPairColorization: {
-                    enabled: true,
-                    independentColorPoolPerBracketType: true,
-                  },
-                  guides: {
-                    indentation: true,
-                    bracketPairs: false,
-                    highlightActiveIndentation: true,
-                  },
-                  stickyScroll: { enabled: false },
-                  inlineSuggest: { enabled: true },
-                  wordWrap: 'off',
-                  tabSize: 2,
-                  lineNumbersMinChars: 3,
-                  glyphMargin: true,
-                  folding: true,
-                  contextmenu: true,
-                  fixedOverflowWidgets: true,
-                  scrollbar: {
-                    verticalScrollbarSize: 8,
-                    horizontalScrollbarSize: 8,
-                    useShadows: false,
-                  },
-                  overviewRulerLanes: 0,
-                  hideCursorInOverviewRuler: true,
-                  overviewRulerBorder: false,
-                  mouseWheelZoom: true,
-                  formatOnPaste: false,
-                  suggest: {
-                    showWords: true,
-                  },
-                }}
+                options={editorOptions}
               />
             )
           ) : (
@@ -921,23 +1005,8 @@ export function EditorArea({ active }: { active: boolean }) {
                   language={splitTab.language}
                   value={splitTab.content}
                   theme={monacoThemeName(appTheme)}
-                  onChange={(value) => {
-                    if (activeTab && splitTab.path === activeTab.path) return;
-                    updateContent(splitTab.path, value ?? '');
-                  }}
-                  options={{
-                    readOnly: Boolean(activeTab && splitTab.path === activeTab.path),
-                    fontFamily:
-                      '"JetBrains Mono Variable", "JetBrains Mono", "Cascadia Code", Consolas, monospace',
-                    fontSize: 12,
-                    lineHeight: 20,
-                    minimap: { enabled: false },
-                    scrollBeyondLastLine: false,
-                    automaticLayout: true,
-                    padding: { top: 8, bottom: 20 },
-                    lineNumbersMinChars: 3,
-                    scrollbar: { verticalScrollbarSize: 8, horizontalScrollbarSize: 8 },
-                  }}
+                  onChange={handleSplitChange}
+                  options={splitEditorOptions}
                 />
               )}
             </div>

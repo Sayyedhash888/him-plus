@@ -2,6 +2,7 @@ import { Bot, Bug, FolderTree, GitBranch, Search, Settings2 } from 'lucide-react
 import { cn } from '../../lib/utils';
 import { useEditorStore } from '../../store/editor';
 import { useCoreStore } from '../../store/core';
+import { useConfigStore } from '../../store/config';
 import { switchMode } from '../../lib/actions';
 import type { ReactNode } from 'react';
 
@@ -43,6 +44,9 @@ export function ActivityRail() {
   const setSidebarView = useEditorStore((state) => state.setSidebarView);
   const setSidebarOpen = useEditorStore((state) => state.setSidebarOpen);
   const setSettingsOpen = useCoreStore((state) => state.setSettingsOpen);
+  const disableAgentMode = useConfigStore(
+    (state) => state.config?.prefs.disableAgentMode === true,
+  );
 
   const openView = (view: 'explorer' | 'search' | 'git' | 'debug') => {
     if (sidebarOpen && sidebarView === view) {
@@ -83,13 +87,17 @@ export function ActivityRail() {
       >
         <Bug size={16} strokeWidth={1.7} />
       </RailButton>
-      <div className="my-2 h-px w-5 bg-line" />
-      <RailButton
-        label="Open Agent Mode"
-        onClick={() => switchMode('agent')}
-      >
-        <Bot size={16} strokeWidth={1.7} />
-      </RailButton>
+      {!disableAgentMode && (
+        <>
+          <div className="my-2 h-px w-5 bg-line" />
+          <RailButton
+            label="Open Agent Mode"
+            onClick={() => switchMode('agent')}
+          >
+            <Bot size={16} strokeWidth={1.7} />
+          </RailButton>
+        </>
+      )}
       <div className="flex-1" />
       <RailButton
         label="Settings"

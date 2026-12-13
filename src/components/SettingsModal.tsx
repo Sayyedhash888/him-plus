@@ -49,6 +49,7 @@ import {
 } from '../store/config';
 import { useJupyterStore } from '../store/jupyter';
 import { useCoreStore } from '../store/core';
+import { useEditorStore } from '../store/editor';
 import { useSessionStore } from '../store/sessions';
 import { cleanErrorMessage, him } from '../lib/bridge';
 import { THEMES, applyThemeCss, getTheme } from '../lib/themes';
@@ -2158,18 +2159,45 @@ export function SettingsModal() {
                   </div>
                   <div className="flex items-center justify-between rounded-lg border border-line bg-ink-850/50 px-4 py-3">
                     <div>
-                      <div className="text-[11.5px] font-medium text-mist-bright">Last used mode</div>
-                      <div className="mt-0.5 text-[9.5px] text-mist-faint">
-                        HIM+ restores the last active workspace mode on launch.
+                      <div className="text-[11.5px] font-medium text-mist-bright">
+                        Disable Agent mode
+                      </div>
+                      <div className="mt-0.5 max-w-[460px] text-[9.5px] leading-relaxed text-mist-faint">
+                        Hide Agent mode and the IDE AI chat panel, keeping HIM+ in pure code-editor
+                        IDE mode.
                       </div>
                     </div>
-                    <button
-                      onClick={() => setTabMode(config?.prefs.mode === 'ide' ? 'agent' : 'ide')}
-                      className="rounded border border-line bg-ink-800 px-2 py-1 font-mono text-[9px] uppercase tracking-wider text-mist-faint hover:text-mist"
-                    >
-                      now: {config?.prefs.mode || 'agent'}
-                    </button>
+                    <Toggle
+                      checked={config?.prefs.disableAgentMode === true}
+                      onChange={(checked) => {
+                        setPrefs({
+                          disableAgentMode: checked,
+                          ...(checked ? { mode: 'ide' } : {}),
+                        });
+                        if (checked) {
+                          setTabMode('ide');
+                          useEditorStore.getState().setAiPanelOpen(false);
+                        }
+                      }}
+                      label="Toggle Disable Agent mode"
+                    />
                   </div>
+                  {config?.prefs.disableAgentMode !== true && (
+                    <div className="flex items-center justify-between rounded-lg border border-line bg-ink-850/50 px-4 py-3">
+                      <div>
+                        <div className="text-[11.5px] font-medium text-mist-bright">Last used mode</div>
+                        <div className="mt-0.5 text-[9.5px] text-mist-faint">
+                          HIM+ restores the last active workspace mode on launch.
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => setTabMode(config?.prefs.mode === 'ide' ? 'agent' : 'ide')}
+                        className="rounded border border-line bg-ink-800 px-2 py-1 font-mono text-[9px] uppercase tracking-wider text-mist-faint hover:text-mist"
+                      >
+                        now: {config?.prefs.mode || 'agent'}
+                      </button>
+                    </div>
+                  )}
                 </div>
 
                 <div className="mt-5">
@@ -2240,7 +2268,7 @@ export function SettingsModal() {
                 <BrandBanner className="w-full max-w-[380px] rounded-xl border border-line shadow-inset" />
                 <div className="mt-3 flex items-center gap-2 text-[9.5px] text-mist-faint">
                   <span className="font-mono text-[9px] text-mist-faint">
-                    Version {appInfo?.version || '0.3.1'}
+                    Version {appInfo?.version || '0.3.2'}
                     {appInfo ? (appInfo.packaged ? ' · packaged' : ' · dev') : ''}
                   </span>
                   <span className="text-line">·</span>

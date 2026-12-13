@@ -1,4 +1,5 @@
 import { useEditorStore } from '../../store/editor';
+import { useConfigStore } from '../../store/config';
 import { usePanelSize } from '../../lib/usePanelSize';
 import { useViewportSize } from '../../lib/hooks';
 import { PanelResizeHandle } from '../PanelResizeHandle';
@@ -14,7 +15,10 @@ import { SearchPane } from './SearchPane';
 export function IdeMode({ active }: { active: boolean }) {
   const sidebarOpen = useEditorStore((state) => state.sidebarOpen);
   const sidebarView = useEditorStore((state) => state.sidebarView);
-  const aiPanelOpen = useEditorStore((state) => state.aiPanelOpen);
+  const disableAgentMode = useConfigStore(
+    (state) => state.config?.prefs.disableAgentMode === true,
+  );
+  const aiPanelOpen = useEditorStore((state) => state.aiPanelOpen) && !disableAgentMode;
   const viewport = useViewportSize();
   const sidebar = usePanelSize({
     key: 'ide.sidebar',

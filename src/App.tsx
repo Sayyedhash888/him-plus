@@ -89,7 +89,7 @@ function BootSplash() {
       </div>
       <div className="relative flex items-center justify-between px-4 pb-3 font-mono text-[8px] uppercase tracking-[0.18em] text-mist-ghost">
         <span>Local · BYOK</span>
-        <span>v0.3.1</span>
+        <span>v0.3.2</span>
       </div>
     </div>
   );
@@ -131,6 +131,10 @@ export default function App() {
   const bootError = useCoreStore((state) => state.bootError);
   const mode = useCoreStore((state) => state.mode);
   const themeId = useConfigStore((state) => state.config?.prefs.theme);
+  const disableAgentMode = useConfigStore(
+    (state) => state.config?.prefs.disableAgentMode === true,
+  );
+  const effectiveMode = disableAgentMode ? 'ide' : mode;
   const keyboardSound = useConfigStore(
     (state) => state.config?.prefs.keyboardSound !== false,
   );
@@ -304,11 +308,19 @@ export default function App() {
         {/* z-0 keeps Monaco's fixed overflow widgets (z 2575+) inside the main
             layer, so a suggest or hover menu cannot paint over the modals. */}
         <main className="relative z-0 min-h-0 flex-1 overflow-hidden">
-          <div className={mode === 'agent' ? 'h-full' : 'hidden'} aria-hidden={mode !== 'agent'}>
-            <AgentMode />
-          </div>
-          <div className={mode === 'ide' ? 'h-full' : 'hidden'} aria-hidden={mode !== 'ide'}>
-            <IdeMode active={mode === 'ide'} />
+          {!disableAgentMode && (
+            <div
+              className={effectiveMode === 'agent' ? 'h-full' : 'hidden'}
+              aria-hidden={effectiveMode !== 'agent'}
+            >
+              <AgentMode />
+            </div>
+          )}
+          <div
+            className={effectiveMode === 'ide' ? 'h-full' : 'hidden'}
+            aria-hidden={effectiveMode !== 'ide'}
+          >
+            <IdeMode active={effectiveMode === 'ide'} />
           </div>
         </main>
         <StatusBar />

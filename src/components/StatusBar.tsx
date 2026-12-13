@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { cn, formatCost, formatTokens } from '../lib/utils';
 import { useCoreStore } from '../store/core';
+import { useConfigStore } from '../store/config';
 import { useEditorStore, activeTabFrom } from '../store/editor';
 import { useSessionStore } from '../store/sessions';
 import { useWorkspaceName } from '../store/core';
@@ -21,6 +22,9 @@ export function StatusBar() {
   const mode = useCoreStore((state) => state.mode);
   const git = useCoreStore((state) => state.git);
   const setMode = useCoreStore((state) => state.setMode);
+  const disableAgentMode = useConfigStore(
+    (state) => state.config?.prefs.disableAgentMode === true,
+  );
   const workspaceName = useWorkspaceName();
   const activePath = useEditorStore((state) => state.activePath);
   const tabs = useEditorStore((state) => state.tabs);
@@ -56,9 +60,14 @@ export function StatusBar() {
   return (
     <footer className="z-40 flex h-[26px] shrink-0 select-none items-center border-t border-line bg-ink-950 text-[10px] text-mist-faint">
       <button
-        onClick={() => setMode(mode === 'agent' ? 'ide' : 'agent')}
-        className="flex h-full items-center gap-1.5 px-2.5 transition-colors hover:bg-ink-800"
-        title="Switch mode (Ctrl+Shift+M)"
+        onClick={() => {
+          if (!disableAgentMode) setMode(mode === 'agent' ? 'ide' : 'agent');
+        }}
+        className={cn(
+          'flex h-full items-center gap-1.5 px-2.5 transition-colors',
+          !disableAgentMode && 'hover:bg-ink-800',
+        )}
+        title={disableAgentMode ? 'IDE mode' : 'Switch mode (Ctrl+Shift+M)'}
       >
         <span
           className={cn(

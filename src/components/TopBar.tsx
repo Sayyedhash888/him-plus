@@ -185,50 +185,59 @@ export function TopBar() {
       </div>
 
       <div className="app-no-drag flex items-center justify-center">
-        <div className="relative flex h-8 items-center rounded-lg border border-line bg-ink-850/80 p-[3px] shadow-inset">
-          <span
-            className={cn(
-              'absolute bottom-[3px] top-[3px] w-[102px] rounded-[5px] border border-line-strong bg-ink-700 shadow-inset transition-transform duration-150 ease-out',
-              mode === 'agent' ? 'translate-x-0' : 'translate-x-[102px]',
-            )}
-          />
-          <button
-            data-testid="mode-agent"
-            onClick={() => switchMode('agent')}
-            className={cn(
-              'relative z-10 flex h-full w-[102px] items-center justify-center gap-1.5 rounded-[5px] text-[11px] font-medium transition-colors',
-              mode === 'agent' ? 'text-mist-bright' : 'text-mist-faint hover:text-mist',
-            )}
-          >
-            <Bot size={13} className={mode === 'agent' ? 'text-accent' : ''} />
-            Agent
-            {runningAgents > 0 || waitingAgents > 0 ? (
-              <span className="ml-0.5 flex items-center">
-                {waitingAgents > 0 ? (
-                  <StatusDot tone="sand" />
-                ) : (
-                  <StatusDot tone="accent" pulse />
-                )}
-              </span>
-            ) : null}
-          </button>
-          <button
-            data-testid="mode-ide"
-            onClick={() => switchMode('ide')}
-            className={cn(
-              'relative z-10 flex h-full w-[102px] items-center justify-center gap-1.5 rounded-[5px] text-[11px] font-medium transition-colors',
-              mode === 'ide' ? 'text-mist-bright' : 'text-mist-faint hover:text-mist',
-            )}
-          >
-            <Code2 size={13} className={mode === 'ide' ? 'text-mint' : ''} />
+        {useConfigStore((state) => state.config?.prefs.disableAgentMode === true) ? (
+          <div className="flex h-8 items-center gap-1.5 rounded-lg border border-line bg-ink-850/80 px-3 text-[11px] font-medium text-mist-bright shadow-inset">
+            <Code2 size={13} className="text-mint" />
             IDE
-          </button>
-        </div>
-        <Tooltip label="Switch workspace mode" shortcut="Ctrl Shift M" side="bottom">
-          <span className="ml-1.5 hidden h-6 items-center rounded border border-line/70 px-1.5 2xl:inline-flex">
-            <Kbd>⌃⇧M</Kbd>
-          </span>
-        </Tooltip>
+          </div>
+        ) : (
+          <>
+            <div className="relative flex h-8 items-center rounded-lg border border-line bg-ink-850/80 p-[3px] shadow-inset">
+              <span
+                className={cn(
+                  'absolute bottom-[3px] top-[3px] w-[102px] rounded-[5px] border border-line-strong bg-ink-700 shadow-inset transition-transform duration-150 ease-out',
+                  mode === 'agent' ? 'translate-x-0' : 'translate-x-[102px]',
+                )}
+              />
+              <button
+                data-testid="mode-agent"
+                onClick={() => switchMode('agent')}
+                className={cn(
+                  'relative z-10 flex h-full w-[102px] items-center justify-center gap-1.5 rounded-[5px] text-[11px] font-medium transition-colors',
+                  mode === 'agent' ? 'text-mist-bright' : 'text-mist-faint hover:text-mist',
+                )}
+              >
+                <Bot size={13} className={mode === 'agent' ? 'text-accent' : ''} />
+                Agent
+                {runningAgents > 0 || waitingAgents > 0 ? (
+                  <span className="ml-0.5 flex items-center">
+                    {waitingAgents > 0 ? (
+                      <StatusDot tone="sand" />
+                    ) : (
+                      <StatusDot tone="accent" pulse />
+                    )}
+                  </span>
+                ) : null}
+              </button>
+              <button
+                data-testid="mode-ide"
+                onClick={() => switchMode('ide')}
+                className={cn(
+                  'relative z-10 flex h-full w-[102px] items-center justify-center gap-1.5 rounded-[5px] text-[11px] font-medium transition-colors',
+                  mode === 'ide' ? 'text-mist-bright' : 'text-mist-faint hover:text-mist',
+                )}
+              >
+                <Code2 size={13} className={mode === 'ide' ? 'text-mint' : ''} />
+                IDE
+              </button>
+            </div>
+            <Tooltip label="Switch workspace mode" shortcut="Ctrl Shift M" side="bottom">
+              <span className="ml-1.5 hidden h-6 items-center rounded border border-line/70 px-1.5 2xl:inline-flex">
+                <Kbd>⌃⇧M</Kbd>
+              </span>
+            </Tooltip>
+          </>
+        )}
       </div>
 
       <div className="app-no-drag flex min-w-0 items-center justify-end gap-1">

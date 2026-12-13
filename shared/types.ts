@@ -165,6 +165,8 @@ export interface AcpHealthResult {
 
 export interface AppPrefs {
   mode: Mode;
+  /** Hide Mission Control / Agent mode and keep HIM+ in pure IDE mode. */
+  disableAgentMode?: boolean;
   minimap: boolean;
   theme: string;
   keyboardSound: boolean;
