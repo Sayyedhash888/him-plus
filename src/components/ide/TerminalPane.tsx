@@ -53,7 +53,33 @@ export function TerminalPane({
   const consumedRef = useRef(onCommandConsumed);
   consumedRef.current = onCommandConsumed;
   const setLastTerminal = useEditorStore((state) => state.setLastTerminal);
-  const [contextMenu, setContextMenu] = useState<{ x: number; y: number; hasSelection: boolean } | null>(null);
+  const [contextMenu, setContextMenu] = useState<{
+    x: number;
+    y: number;
+    selectionText: string;
+  } | null>(null);
+
+  const writeClipboardText = async (text: string) => {
+    try {
+      await him.clipboard.writeText(text);
+      return true;
+    } catch {
+      try {
+        await navigator.clipboard.writeText(text);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+  };
+
+  const readClipboardText = async (): Promise<string> => {
+    try {
+      return await him.clipboard.readText();
+    } catch {
+      return navigator.clipboard.readText();
+    }
+  };
 
   const focusTerminal = () => {
     try {
@@ -89,6 +115,37 @@ export function TerminalPane({
     });
     const fit = new FitAddon();
     term.loadAddon(fit);
+    term.attachCustomKeyEventHandler((event) => {
+      if (event.type !== 'keydown') return true;
+      const mod = event.ctrlKey || event.metaKey;
+      const key = event.key.toLowerCase();
+      if (mod && !event.altKey && key === 'c' && (event.shiftKey || term.hasSelection())) {
+        const selected = term.getSelection();
+        if (selected) {
+          void writeClipboardText(selected).then((ok) => {
+            if (ok) {
+              term.clearSelection();
+              toast('success', 'Terminal selection copied.');
+            } else {
+              toast('error', 'Clipboard write failed.');
+            }
+          });
+        }
+        return false;
+      }
+      if ((mod && !event.altKey && key === 'v') || (event.shiftKey && event.key === 'Insert')) {
+        void readClipboardText()
+          .then((text) => {
+            if (!text) return;
+            term.paste(text);
+          })
+          .catch(() => {
+            toast('error', 'Clipboard read failed.');
+          });
+        return false;
+      }
+      return true;
+    });
     term.open(container);
     termRef.current = term;
     fitRef.current = fit;
@@ -254,14 +311,15 @@ export function TerminalPane({
     return () => window.clearTimeout(timer);
   }, [isVisible, terminal.id]);
 
-  const copySelection = async () => {
-    const selected = termRef.current?.getSelection();
+  const copySelection = async (explicitSelection?: string) => {
+    const selected = explicitSelection ?? termRef.current?.getSelection() ?? '';
     setContextMenu(null);
     if (!selected) return;
-    try {
-      await navigator.clipboard.writeText(selected);
+    const ok = await writeClipboardText(selected);
+    if (ok) {
+      termRef.current?.clearSelection();
       toast('success', 'Terminal selection copied.');
-    } catch {
+    } else {
       toast('error', 'Clipboard write failed.');
     }
     focusTerminal();
@@ -270,9 +328,13 @@ export function TerminalPane({
   const pasteClipboard = async () => {
     setContextMenu(null);
     try {
-      const text = await navigator.clipboard.readText();
-      if (text && ptyIdRef.current) {
-        await him.pty.input(ptyIdRef.current, text);
+      const text = await readClipboardText();
+      if (text) {
+        if (termRef.current) {
+          termRef.current.paste(text);
+        } else if (ptyIdRef.current) {
+          await him.pty.input(ptyIdRef.current, text);
+        }
       }
     } catch {
       toast('error', 'Clipboard read failed.');
@@ -289,9 +351,9 @@ export function TerminalPane({
       onContextMenu={(event) => {
         event.preventDefault();
         setContextMenu({
-          x: Math.min(event.clientX, window.innerWidth - 170),
-          y: Math.min(event.clientY, window.innerHeight - 130),
-          hasSelection: Boolean(termRef.current?.hasSelection()),
+          x: Math.min(event.clientX, window.innerWidth - 185),
+          y: Math.min(event.clientY, window.innerHeight - 135),
+          selectionText: termRef.current?.getSelection() || '',
         });
       }}
     >
@@ -307,23 +369,24 @@ export function TerminalPane({
             }}
           />
           <div
-            className="fixed z-[95] w-[160px] animate-slide-down overflow-hidden rounded-md border border-line-strong bg-ink-800 p-1 shadow-panel"
+            className="fixed z-[95] w-[178px] animate-slide-down overflow-hidden rounded-md border border-line-strong bg-ink-800 p-1 shadow-panel"
             style={{ left: contextMenu.x, top: contextMenu.y }}
           >
             <button
               type="button"
-              disabled={!contextMenu.hasSelection}
+              disabled={!contextMenu.selectionText}
               onMouseDown={(event) => event.stopPropagation()}
-              onClick={() => void copySelection()}
+              onClick={() => void copySelection(contextMenu.selectionText)}
               className={cn(
                 'flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[10px] transition-colors',
-                contextMenu.hasSelection
+                contextMenu.selectionText
                   ? 'text-mist-dim hover:bg-ink-750 hover:text-mist-bright'
                   : 'cursor-default text-mist-ghost opacity-45',
               )}
             >
               <Copy size={11} className="text-mist-ghost" />
-              <span>Copy</span>
+              <span className="flex-1">Copy</span>
+              <span className="font-mono text-[8.5px] text-mist-ghost">Ctrl+C</span>
             </button>
             <button
               type="button"
@@ -332,7 +395,8 @@ export function TerminalPane({
               className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[10px] text-mist-dim transition-colors hover:bg-ink-750 hover:text-mist-bright"
             >
               <ClipboardPaste size={11} className="text-mist-ghost" />
-              <span>Paste</span>
+              <span className="flex-1">Paste</span>
+              <span className="font-mono text-[8.5px] text-mist-ghost">Ctrl+V</span>
             </button>
             <div className="my-1 h-px bg-line" />
             <button

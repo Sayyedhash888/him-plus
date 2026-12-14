@@ -1065,5 +1065,9 @@ export interface HimApi {
     initialLaunch(): Promise<LaunchTarget | null>;
     onOpenTarget(callback: (target: LaunchTarget) => void): () => void;
   };
+  clipboard: {
+    readText(): Promise<string>;
+    writeText(text: string): Promise<void>;
+  };
 }
 

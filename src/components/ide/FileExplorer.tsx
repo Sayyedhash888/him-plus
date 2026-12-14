@@ -337,7 +337,7 @@ export function FileExplorer() {
   const copyRelative = (nodes: FileNode[]) => {
     if (!workspace || nodes.length === 0) return;
     const text = nodes.map((node) => relativeTo(workspace, node.path)).join('\n');
-    void navigator.clipboard.writeText(text);
+    void him.clipboard.writeText(text).catch(() => navigator.clipboard.writeText(text));
     toast('success', nodes.length === 1 ? 'Relative path copied.' : `${nodes.length} paths copied.`);
   };
 

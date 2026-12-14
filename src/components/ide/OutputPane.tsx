@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Copy, Play, Square, Terminal, Trash2 } from 'lucide-react';
+import { him } from '../../lib/bridge';
 import { cn, relativeTo } from '../../lib/utils';
 import { isRunnableTab } from '../../lib/runCommand';
 import { resolveTabRunCommand } from '../../lib/runTab';
@@ -57,7 +58,7 @@ export function OutputPane() {
         ? entries.map((entry) => entry.text).join('')
         : debugConsoleLines.join('');
     if (!text) return;
-    void navigator.clipboard.writeText(text);
+    void him.clipboard.writeText(text).catch(() => navigator.clipboard.writeText(text));
     toast('success', 'Output copied to clipboard.');
   };
 

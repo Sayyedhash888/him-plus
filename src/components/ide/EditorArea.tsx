@@ -64,6 +64,7 @@ export function EditorArea({ active }: { active: boolean }) {
   const openSplit = useEditorStore((state) => state.openSplit);
   const closeSplit = useEditorStore((state) => state.closeSplit);
   const reveal = useEditorStore((state) => state.reveal);
+  const clearReveal = useEditorStore((state) => state.clearReveal);
   const setActive = useEditorStore((state) => state.setActive);
   const closeTab = useEditorStore((state) => state.closeTab);
   const updateContent = useEditorStore((state) => state.updateContent);
@@ -230,10 +231,11 @@ export function EditorArea({ active }: { active: boolean }) {
     if (reveal.path.replaceAll('\\', '/').toLowerCase() !== activeTab.path.replaceAll('\\', '/').toLowerCase()) return;
     const editor = editorRef.current;
     const position = { lineNumber: reveal.line, column: reveal.column };
+    clearReveal();
     editor.revealPositionInCenter(position, monaco.editor.ScrollType.Smooth);
     editor.setPosition(position);
     editor.focus();
-  }, [reveal, activeTab]);
+  }, [reveal?.nonce, activeTab?.path, clearReveal]);
 
   useEffect(() => {
     if (!activeTab) return;
@@ -261,14 +263,21 @@ export function EditorArea({ active }: { active: boolean }) {
     const model = editor.getModel();
     if (!model || model.uri.toString() !== modelUri(activeTab.path)) return;
     if (model.getValue() !== activeTab.content) {
+      const prevPosition = editor.getPosition();
       editor.executeEdits('external-sync', [
         {
           range: model.getFullModelRange(),
           text: activeTab.content,
-          forceMoveMarkers: true,
+          forceMoveMarkers: false,
         },
       ]);
       editor.pushUndoStop();
+      if (prevPosition) {
+        const lineCount = model.getLineCount();
+        const lineNumber = Math.min(prevPosition.lineNumber, lineCount);
+        const column = Math.min(prevPosition.column, model.getLineMaxColumn(lineNumber));
+        editor.setPosition({ lineNumber, column });
+      }
     }
     lastEmittedContentRef.current = activeTab.content;
   }, [activeTab?.path, activeTab?.content]);

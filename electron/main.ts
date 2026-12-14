@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, session, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, session, shell } from 'electron';
 import path from 'node:path';
 import { ConfigStore } from './config';
 import { ChatStore, registerChatIpc } from './chatStore';
@@ -142,6 +142,11 @@ function registerAppIpc(): void {
 
   ipcMain.on('app:showItemInFolder', (_event, itemPath: string) => {
     if (typeof itemPath === 'string' && itemPath.trim()) shell.showItemInFolder(itemPath);
+  });
+
+  ipcMain.handle('clipboard:readText', () => clipboard.readText());
+  ipcMain.handle('clipboard:writeText', (_event, text: string) => {
+    clipboard.writeText(typeof text === 'string' ? text : String(text ?? ''));
   });
 }
 

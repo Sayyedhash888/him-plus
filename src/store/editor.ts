@@ -60,6 +60,7 @@ interface EditorStore {
   saveAll(): Promise<void>;
   reloadFromDisk(path: string, force?: boolean): Promise<void>;
   setReveal(path: string, line: number, column?: number): void;
+  clearReveal(): void;
   setMonacoProblems(problems: Problem[]): void;
   setLspDiagnostics(path: string, problems: Problem[]): void;
   setCompilerProblems(path: string, problems: Problem[]): void;
@@ -566,6 +567,9 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
   },
   setReveal: (path, line, column = 1) => {
     set({ reveal: { path, line, column, nonce: Date.now() + Math.random() } });
+  },
+  clearReveal: () => {
+    set({ reveal: null });
   },
   setMonacoProblems: (problems) =>
     set((state) => ({

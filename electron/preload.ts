@@ -461,6 +461,10 @@ const api: HimApi = {
       return () => ipcRenderer.removeListener('app:openTarget', listener);
     },
   },
+  clipboard: {
+    readText: () => ipcRenderer.invoke('clipboard:readText') as Promise<string>,
+    writeText: (text: string) => ipcRenderer.invoke('clipboard:writeText', text) as Promise<void>,
+  },
 };
 
 contextBridge.exposeInMainWorld('him', api);
