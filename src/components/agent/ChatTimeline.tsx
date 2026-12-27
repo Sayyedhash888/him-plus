@@ -26,7 +26,7 @@ import { useAgentUiStore } from '../../store/agentUi';
 import { useConfigStore, providerModelOptions } from '../../store/config';
 import { useCoreStore } from '../../store/core';
 import { useSessionStore } from '../../store/sessions';
-import { createAgent, openWorkspace, saveMessageAsArtifact } from '../../lib/actions';
+import { createAgent, openWorkspace, saveMessageAsArtifact, switchMode } from '../../lib/actions';
 import { respondApproval } from '../../lib/agent/runtime';
 import { Button, MarkdownView, Spinner } from '../ui';
 import { BrandMark } from '../Brand';
@@ -386,26 +386,26 @@ function Hero({
     {
       icon: Map,
       tone: 'text-accent border-accent/20 bg-accent/[0.05]',
-      title: 'Map this codebase',
-      description: 'Architecture, entry points, and risky seams.',
+      title: 'Explain this project',
+      description: 'Find the main files and learn how the pieces fit together.',
       prompt:
-        'Map this codebase: architecture, entry points, key modules, data flow, and risky areas. Produce a concise implementation map with file references.',
+        'Explain how this project works in plain language. Show me where it starts and suggest three files to read first. Do not modify files.',
     },
     {
       icon: Bug,
       tone: 'text-coral border-coral/20 bg-coral/[0.05]',
-      title: 'Diagnose a failure',
-      description: 'Find the root cause, then fix it with evidence.',
+      title: 'Investigate an error',
+      description: 'Look for failing tests and suggest a fix.',
       prompt:
-        'Find the failing tests or build errors in this workspace. Diagnose the root cause with evidence, then implement the smallest safe fix and validate it.',
+        'Help me understand the failing tests or build errors in this project. Explain the cause and propose a fix. Ask before editing any files.',
     },
     {
       icon: Sparkles,
       tone: 'text-mint border-mint/20 bg-mint/[0.05]',
-      title: 'Ship a feature',
-      description: 'Inspect, plan, edit, and validate end-to-end.',
+      title: 'Plan a new feature',
+      description: 'Break an idea into small steps before changing code.',
       prompt:
-        'Implement a feature in this workspace. First inspect the relevant code, then make the smallest safe set of changes, and validate the result. Start by proposing the feature scaffold in the current architecture.',
+        'Ask me what feature I want to add, then help me plan small steps to build and test it. Do not edit files yet.',
     },
   ];
 
@@ -427,23 +427,25 @@ function Hero({
   return (
     <div className="relative flex min-h-0 flex-1 overflow-y-auto">
       <div className="hairline-grid pointer-events-none absolute inset-0 opacity-40" />
-      <div className="relative mx-auto flex w-full max-w-[660px] flex-col justify-center px-6 py-10">
-        <div className="inline-flex items-center gap-2 self-start rounded border border-line bg-ink-850/70 px-2 py-1">
-          <span className="h-1 w-1 rounded-full bg-accent glow-accent" />
-          <span className="font-mono text-[8.5px] uppercase tracking-[0.18em] text-mist-faint">
-            HIM+ / Mission Control
-          </span>
+      <div className="relative m-auto flex w-full max-w-[620px] flex-col px-6 py-8">
+        <div className="flex items-center gap-2 text-xs font-medium text-mist-dim">
+          <Bot size={17} className="text-accent" /> AI assistant
         </div>
-        <h1 className="mt-4 text-balance text-[31px] font-semibold leading-[1.06] tracking-[-0.045em] text-mist-bright">
-          Direct the work.
-          <br />
-          <span className="text-mist-faint">Review every line.</span>
+        <h1 className="mt-3 text-[26px] font-semibold tracking-tight text-mist-bright">
+          {workspace ? 'What would you like help with?' : 'Get help with a project'}
         </h1>
-        <p className="mt-3 max-w-[470px] text-balance text-[11.5px] leading-relaxed text-mist-faint">
-          Spawn focused agents, hand them real tools, and keep every edit behind a reviewable
-          diff. One workspace, parallel missions.
+        <p className="mt-2 text-[13px] leading-relaxed text-mist-dim">
+          {workspace ? 'Pick an idea below to draft a message. You can edit it before sending.'
+            : 'Open a folder to ask questions about your code. You can also work in the editor without AI.'}
         </p>
-
+        {!session && !modelCount && (
+          <div className="mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-line bg-ink-850 p-3">
+            <span className="min-w-[160px] flex-1 text-xs leading-relaxed text-mist-dim">
+              Connect a model for built-in chat, or choose a configured agent from the sidebar.
+            </span>
+            <Button variant="secondary" onClick={() => setSettingsOpen(true)}>Set up AI</Button>
+          </div>
+        )}
         {!workspace ? (
           <div className="mt-6">
             <Button
@@ -452,10 +454,10 @@ function Hero({
               icon={<FolderOpen size={13} />}
               onClick={() => void openWorkspace()}
             >
-              Open a workspace
+              Open a folder
             </Button>
             <p className="mt-2 text-[9.5px] text-mist-ghost">
-              Agent tools are scoped to the folder you open.
+              Choose the project you want help with.
             </p>
           </div>
         ) : (
@@ -508,7 +510,7 @@ function Hero({
                 className="mt-2 inline-flex items-center gap-1.5 rounded-md border border-accent/25 bg-accent/[0.07] px-2.5 py-1.5 text-[10px] font-medium text-accent-soft transition-colors hover:bg-accent/10 disabled:opacity-50"
               >
                 <Plus size={11} />
-                {creating ? 'Spawning agent…' : 'Spawn agent'}
+                {creating ? 'Starting chat…' : 'Start a blank chat'}
               </button>
             )}
           </div>
@@ -522,7 +524,7 @@ function Hero({
                 modelCount > 0 ? 'bg-mint' : 'bg-sand',
               )}
             />
-            {modelCount > 0 ? `${modelCount} models online` : 'No model enabled'}
+            {modelCount > 0 ? `${modelCount} models enabled` : 'No model enabled'}
           </span>
           {workspace && (
             <span className="max-w-[180px] truncate">
@@ -534,14 +536,9 @@ function Hero({
               <GitBranch size={8} /> {git.branch}
             </span>
           )}
-          {modelCount === 0 && (
-            <button
-              onClick={() => setSettingsOpen(true)}
-              className="text-accent-soft hover:text-accent"
-            >
-              Connect a provider →
-            </button>
-          )}
+          <button className="text-xs text-accent hover:underline" onClick={() => switchMode('ide')}>
+            Open editor
+          </button>
           <span className="ml-auto hidden items-center gap-1 text-mist-ghost md:flex">
             <kbd>@</kbd> context
             <span className="mx-0.5">·</span>

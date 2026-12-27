@@ -19,6 +19,10 @@ interface CoreStore {
   workspaceFiles: string[];
   fsRevision: number;
   settingsOpen: boolean;
+  helpOpen: boolean;
+  setHelpOpen(open: boolean): void;
+  newFileRequested: boolean;
+  requestNewFile(requested: boolean): void;
   quickOpen: boolean;
   quickOpenPrefix: string;
   setBooted(booted: boolean, error?: string): void;
@@ -42,6 +46,10 @@ export const useCoreStore = create<CoreStore>()((set, get) => ({
   workspaceFiles: [],
   fsRevision: 0,
   settingsOpen: false,
+  helpOpen: false,
+  setHelpOpen: (helpOpen) => set({ helpOpen }),
+  newFileRequested: false,
+  requestNewFile: (newFileRequested) => set({ newFileRequested }),
   quickOpen: false,
   quickOpenPrefix: '',
   setBooted: (booted, error) => set({ booted, bootError: error }),
@@ -80,9 +88,9 @@ export const useCoreStore = create<CoreStore>()((set, get) => ({
     }
     try {
       const files = await him.fs.listFiles(workspace, 5000);
-      set({ workspaceFiles: files });
+      if (get().workspace === workspace) set({ workspaceFiles: files });
     } catch {
-      set({ workspaceFiles: [] });
+      if (get().workspace === workspace) set({ workspaceFiles: [] });
     }
   },
 }));

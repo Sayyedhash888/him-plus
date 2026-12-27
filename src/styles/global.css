@@ -583,3 +583,38 @@ button .lucide {
   background: rgb(var(--sand) / 0.09);
   border-left: 1px solid rgb(var(--sand) / 0.5);
 }
+
+/* Keep settings legible across themes without scaling the code or terminal. */
+.settings-panel :is([class*="text-[8"], [class*="text-[9"]) {
+  font-size: 11px;
+}
+.settings-panel :is([class*="text-[10"], [class*="text-[11"]) {
+  font-size: 12px;
+}
+.settings-panel .text-mist-ghost {
+  color: rgb(var(--mist-dim));
+}
+kbd, .him-kbd {
+  font-size: 11px;
+  height: 21px;
+}
+button:focus-visible, [role="tab"]:focus-visible {
+  outline: 2px solid rgb(var(--accent));
+  outline-offset: -2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .animate-slide-up, .animate-slide-down, .animate-fade-in {
+    animation: none;
+  }
+}
+
+/* Lift small labels toward the theme foreground in light and dark modes. */
+:is(header, main, footer, .settings-panel, dialog) .text-mist-faint {
+  color: color-mix(in srgb, rgb(var(--mist-dim)) 78%, rgb(var(--mist-bright)));
+}
+:is(header, main, footer, .settings-panel, dialog) .text-mist-ghost {
+  color: rgb(var(--mist-dim));
+}
+.him-input::placeholder {
+  color: rgb(var(--mist-dim));
+}

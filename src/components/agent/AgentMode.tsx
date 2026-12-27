@@ -91,11 +91,11 @@ function AgentHeader({
       <div className="flex h-11 shrink-0 items-center border-b border-line bg-ink-900/60 px-4">
         <div className="flex items-center gap-2">
           <span className="h-1.5 w-1.5 rounded-full bg-accent" />
-          <span className="text-[11px] font-medium text-mist">Mission Control</span>
-          <span className="text-[9px] text-mist-ghost">select or spawn an agent</span>
+          <span className="text-[12px] font-medium text-mist">AI workspace</span>
+          <span className="text-[11px] text-mist-ghost">Choose a chat or start a new one</span>
         </div>
         <div className="flex-1" />
-        <span className="font-mono text-[8.5px] text-mist-ghost">
+        <span className="font-mono text-[11px] text-mist-ghost">
           {sessions.length} sessions
         </span>
       </div>
@@ -128,7 +128,7 @@ function AgentHeader({
                 setEditing(false);
               }
             }}
-            className="h-6 w-[240px] rounded border border-accent/30 bg-ink-850 px-1.5 text-[11px] font-medium text-mist-bright outline-none"
+            className="h-6 w-[240px] rounded border border-accent/30 bg-ink-850 px-1.5 text-[12px] font-medium text-mist-bright outline-none"
           />
         ) : (
           <button
@@ -136,16 +136,16 @@ function AgentHeader({
             className="group flex min-w-0 items-center gap-1.5"
             title="Double-click to rename"
           >
-            <span className="max-w-[260px] truncate text-[11px] font-medium text-mist-bright">
+            <span className="max-w-[260px] truncate text-[12px] font-medium text-mist-bright">
               {session.title}
             </span>
             {session.backend === 'acp' && (
-              <span className="shrink-0 rounded border border-accent/20 bg-accent/[0.05] px-1 py-px font-mono text-[8px] uppercase tracking-wide text-accent-soft">
+              <span className="shrink-0 rounded border border-accent/20 bg-accent/[0.05] px-1 py-px font-mono text-[11px] uppercase tracking-wide text-accent-soft">
                 ACP
               </span>
             )}
             {session.backend === 'cli' && (
-              <span className="shrink-0 rounded border border-sand/20 bg-sand/[0.05] px-1 py-px font-mono text-[8px] uppercase tracking-wide text-sand-soft">
+              <span className="shrink-0 rounded border border-sand/20 bg-sand/[0.05] px-1 py-px font-mono text-[11px] uppercase tracking-wide text-sand-soft">
                 CLI
               </span>
             )}
@@ -157,7 +157,7 @@ function AgentHeader({
         )}
         <span
           className={cn(
-            'hidden items-center gap-1 text-[8.5px] sm:flex',
+            'hidden items-center gap-1 text-[11px] sm:flex',
             status.tone === 'sand'
               ? 'text-sand'
               : status.tone === 'coral'
@@ -174,7 +174,7 @@ function AgentHeader({
           {session.status === 'running' && <Spinner size={8} />}
           {status.label}
         </span>
-        <span className="hidden font-mono text-[8px] text-mist-ghost lg:inline">
+        <span className="hidden font-mono text-[11px] text-mist-ghost lg:inline">
           {timeAgo(session.updatedAt)}
         </span>
       </div>
@@ -183,7 +183,7 @@ function AgentHeader({
         {branch && (
           <span
             className={cn(
-              'hidden max-w-[180px] items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[8.5px] md:flex',
+              'hidden max-w-[180px] items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[11px] md:flex',
               session.worktree
                 ? 'border-mint/20 bg-mint/[0.04] text-mint/80'
                 : 'border-line bg-ink-850/60 text-mist-faint',
@@ -193,7 +193,7 @@ function AgentHeader({
             {session.worktree ? <GitFork size={8} /> : <GitBranch size={8} />}
             <span className="truncate">{branch}</span>
             {session.worktree && (
-              <span className="rounded border border-mint/20 px-0.5 text-[8px] uppercase">
+              <span className="rounded border border-mint/20 px-0.5 text-[11px] uppercase">
                 wt
               </span>
             )}
@@ -202,7 +202,7 @@ function AgentHeader({
             )}
           </span>
         )}
-        <span className="hidden items-center gap-1 rounded border border-line px-1.5 py-0.5 font-mono text-[8.5px] text-mist-ghost xl:flex">
+        <span className="hidden items-center gap-1 rounded border border-line px-1.5 py-0.5 font-mono text-[11px] text-mist-ghost xl:flex">
           {formatTokens(tokens)} tok{cost ? ` · ${cost}` : ''}
         </span>
         {running && (
@@ -210,14 +210,14 @@ function AgentHeader({
             onClick={() =>
               void (session.backend === 'cli' ? stopCliAgentSession(session.id) : stopAgent(session.id))
             }
-            className="flex h-6 items-center gap-1 rounded border border-line bg-ink-850 px-1.5 text-[8.5px] text-mist-faint transition-colors hover:border-coral/30 hover:text-coral-soft"
+            className="flex h-6 items-center gap-1 rounded border border-line bg-ink-850 px-1.5 text-[11px] text-mist-faint transition-colors hover:border-coral/30 hover:text-coral-soft"
             title="Stop this agent"
           >
             <Square size={7} fill="currentColor" /> Stop
           </button>
         )}
         {session.pendingApproval && (
-          <span className="flex h-6 items-center gap-1 rounded border border-sand/25 bg-sand/[0.04] px-1.5 text-[8.5px] text-sand">
+          <span className="flex h-6 items-center gap-1 rounded border border-sand/25 bg-sand/[0.04] px-1.5 text-[11px] text-sand">
             <Clock3 size={8} /> review
           </span>
         )}

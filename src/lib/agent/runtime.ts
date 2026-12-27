@@ -12,6 +12,7 @@ import { loadMcpTools } from '../mcp';
 import { detectPlanArtifact, expandPromptMentions, summarizeSessionLocally } from './context';
 import { parseFallbackToolCalls } from './fallback';
 import { streamChat } from './llmClient';
+import { relatedPaths } from './relatedPaths';
 import { buildApiMessages, buildSystemPrompt, type ProjectRulesContext } from './prompts';
 import { ThinkTagParser } from './thinking';
 import { approvalPolicy, isDestructiveCommand } from './approvalPolicy';
@@ -254,8 +255,8 @@ function autoCompactIfNeeded(sessionId: string, model: ModelOption, force = fals
   const session = getSession(sessionId);
   if (!session) return;
   const window = resolveCapabilities(model.model.id, model.model.capabilities).contextWindow;
-  const used = session.messages.reduce((total, entry) => total + entryPromptChars(entry), 0) + 4_000;
-  const budget = Math.max(8_000, Math.floor(window * 0.75));
+  const used = Math.ceil(session.messages.reduce((total, entry) => total + entryPromptChars(entry), 0) / 4) + 1_000;
+  const budget = Math.floor(window * 0.75);
   if (!force && used <= budget) return;
   const conversational = session.messages.filter(
     (entry) => entry.role === 'user' || (entry.role === 'assistant' && !entry.streaming),
@@ -294,7 +295,7 @@ function estimateUsage(
   const promptChars = messages.reduce((total, message) => {
     return total + contentChars(message.content);
   }, 0);
-  const promptTokens = rawUsage?.promptTokens ?? estimateTokens(String(promptChars));
+  const promptTokens = rawUsage?.promptTokens ?? Math.max(1, Math.ceil(promptChars / 4));
   const completionTokens = rawUsage?.completionTokens ?? estimateTokens(output);
   return {
     promptTokens,
@@ -569,6 +570,9 @@ async function runAgentLoop(
   // Keep the request inside the model's context window before the first round.
   autoCompactIfNeeded(sessionId, model);
   const prepared = getSession(sessionId);
+  const request = prepared?.messages.slice().reverse().find(entry => entry.role === 'user')?.content ?? '';
+  let indexedFiles: string[] | undefined;
+  let relatedFiles: string[] = [];
   const imageParts = prepared ? await resolveImageParts(prepared.messages) : new Map<string, LlmImagePart[]>();
 
   while (!run.stopped) {
@@ -612,7 +616,12 @@ async function runAgentLoop(
     const openTabs = workspace.openTabs.map((tab) =>
       relativeTo(session.workspaceRoot, tab),
     );
+    if (workspace.files !== indexedFiles) {
+      indexedFiles = workspace.files;
+      relatedFiles = relatedPaths(indexedFiles, request, workspace.activeFile ? relativeTo(session.workspaceRoot, workspace.activeFile) : null);
+    }
     const systemPrompt = buildSystemPrompt({
+      relatedFiles,
       workspaceRoot: session.workspaceRoot,
       permission: session.permission,
       branch: session.worktree?.branch || session.branch || workspace.branch || null,

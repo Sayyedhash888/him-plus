@@ -17,7 +17,7 @@ export function defaultConfig(): AppConfig {
     providers: [],
     defaults: { primary: null, fast: null, planning: null },
     prefs: {
-      mode: 'agent',
+      mode: 'ide',
       disableAgentMode: false,
       autoSaveDelayMs: 0,
       minimap: true,

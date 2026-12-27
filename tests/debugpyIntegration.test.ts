@@ -87,6 +87,13 @@ test('debugpy adapter launches a script and stops at a breakpoint', { timeout: 1
       (stack.stackFrames?.[0]?.source?.path || '').replaceAll('\\', '/').endsWith('target.py'),
     );
 
+    const evaluation = await client.request('evaluate', {
+      frameId: stack.stackFrames?.[0]?.id,
+      expression: 'a + b',
+      context: 'repl',
+    }) as { result: string };
+    assert.equal(evaluation.result, '5');
+
     const scopes = (await client.request('scopes', {
       frameId: stack.stackFrames?.[0]?.id,
     })) as { scopes?: Array<{ variablesReference: number; name: string }> };

@@ -49,12 +49,12 @@ function FileRow({
         : 'text-sand';
   return (
     <div className="group flex h-6 items-center gap-1.5 rounded px-1.5 hover:bg-ink-800/70">
-      <span className={cn('w-3 shrink-0 font-mono text-[8.5px] font-semibold', tone)}>
+      <span className={cn('w-3 shrink-0 font-mono text-[11px] font-semibold', tone)}>
         {file.letter === '?' ? 'U' : file.letter}
       </span>
       <button
         onClick={onOpen}
-        className="min-w-0 flex-1 truncate text-left font-mono text-[9.5px] text-mist-dim hover:text-mist-bright"
+        className="min-w-0 flex-1 truncate text-left font-mono text-[11px] text-mist-dim hover:text-mist-bright"
         title={`${file.path} · ${statusLabel(file)}`}
       >
         {file.path}
@@ -199,7 +199,7 @@ export function GitPane() {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-2 px-4 text-center">
         <GitBranch size={18} className="text-mist-ghost" />
-        <p className="text-[9.5px] leading-relaxed text-mist-faint">
+        <p className="text-[11px] leading-relaxed text-mist-faint">
           Open a workspace folder to use source control.
         </p>
         <Button size="xs" variant="outline" icon={<FolderOpen size={9} />} onClick={() => void openWorkspace()}>
@@ -213,7 +213,7 @@ export function GitPane() {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-2 px-4 text-center">
         <GitBranch size={18} className="text-mist-ghost" />
-        <p className="text-[9.5px] leading-relaxed text-mist-faint">
+        <p className="text-[11px] leading-relaxed text-mist-faint">
           This folder is not a git repository.
         </p>
         <Button
@@ -243,18 +243,18 @@ export function GitPane() {
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-line px-2.5">
         <SectionLabel>Source control</SectionLabel>
-        <span className="ml-auto flex min-w-0 items-center gap-1 font-mono text-[8.5px] text-mist-ghost">
+        <span className="ml-auto flex min-w-0 items-center gap-1 font-mono text-[11px] text-mist-ghost">
           <GitBranch size={9} className="shrink-0" />
           <span className="truncate">{git?.branch || 'detached'}</span>
         </span>
         {(git?.ahead || 0) > 0 && (
-          <span className="flex items-center gap-0.5 font-mono text-[8px] text-mint/80">
+          <span className="flex items-center gap-0.5 font-mono text-[11px] text-mint/80">
             <ArrowUp size={8} />
             {git?.ahead}
           </span>
         )}
         {(git?.behind || 0) > 0 && (
-          <span className="flex items-center gap-0.5 font-mono text-[8px] text-sand">
+          <span className="flex items-center gap-0.5 font-mono text-[11px] text-sand">
             <ArrowDown size={8} />
             {git?.behind}
           </span>
@@ -279,7 +279,7 @@ export function GitPane() {
               if (!target || !workspace || target === git?.branch) return;
               void runAction(() => him.git.checkout(workspace, target, false), `Switched to ${target}.`);
             }}
-            className="h-5 max-w-[115px] truncate rounded border border-line bg-ink-950 px-1 font-mono text-[8.5px] text-mist-dim outline-none focus:border-accent/60"
+            className="h-5 max-w-[115px] truncate rounded border border-line bg-ink-950 px-1 font-mono text-[11px] text-mist-dim outline-none focus:border-accent/60"
             title="Switch branch"
           >
             {branches.map((b) => (
@@ -292,7 +292,7 @@ export function GitPane() {
         <button
           onClick={() => setNewBranchOpen((v) => !v)}
           disabled={busy}
-          className="flex h-5 items-center rounded border border-line px-1.5 font-mono text-[8.5px] text-mist-faint hover:text-mist"
+          className="flex h-5 items-center rounded border border-line px-1.5 font-mono text-[11px] text-mist-faint hover:text-mist"
           title="Create new branch"
         >
           +Branch
@@ -300,7 +300,7 @@ export function GitPane() {
         <button
           onClick={() => workspace && void runAction(async () => { await him.git.pull(workspace); }, 'Pulled from remote.')}
           disabled={busy}
-          className="flex h-5 items-center gap-0.5 rounded border border-line px-1.5 font-mono text-[8.5px] text-mist-faint hover:text-mist"
+          className="flex h-5 items-center gap-0.5 rounded border border-line px-1.5 font-mono text-[11px] text-mist-faint hover:text-mist"
           title="Git pull"
         >
           <ArrowDown size={8} /> Pull
@@ -308,7 +308,7 @@ export function GitPane() {
         <button
           onClick={() => workspace && void runAction(async () => { await him.git.push(workspace); }, 'Pushed to remote.')}
           disabled={busy}
-          className="flex h-5 items-center gap-0.5 rounded border border-line px-1.5 font-mono text-[8.5px] text-mist-faint hover:text-mist"
+          className="flex h-5 items-center gap-0.5 rounded border border-line px-1.5 font-mono text-[11px] text-mist-faint hover:text-mist"
           title="Git push"
         >
           <ArrowUp size={8} /> Push
@@ -316,7 +316,7 @@ export function GitPane() {
         <button
           onClick={() => workspace && void runAction(async () => { await him.git.stash(workspace); }, 'Stashed changes.')}
           disabled={busy || totalChanges === 0}
-          className="flex h-5 items-center rounded border border-line px-1.5 font-mono text-[8.5px] text-mist-faint hover:text-mist disabled:opacity-40"
+          className="flex h-5 items-center rounded border border-line px-1.5 font-mono text-[11px] text-mist-faint hover:text-mist disabled:opacity-40"
           title="Stash uncommitted changes"
         >
           Stash
@@ -324,7 +324,7 @@ export function GitPane() {
         <button
           onClick={() => workspace && void runAction(async () => { await him.git.stashPop(workspace); }, 'Popped latest stash.')}
           disabled={busy}
-          className="flex h-5 items-center rounded border border-line px-1.5 font-mono text-[8.5px] text-mist-faint hover:text-mist"
+          className="flex h-5 items-center rounded border border-line px-1.5 font-mono text-[11px] text-mist-faint hover:text-mist"
           title="Pop latest stash"
         >
           Pop
@@ -347,7 +347,7 @@ export function GitPane() {
             onChange={(event) => setNewBranchName(event.target.value)}
             placeholder="new-branch-name"
             autoFocus
-            className="him-input h-6 flex-1 font-mono text-[9.5px]"
+            className="him-input h-6 flex-1 font-mono text-[11px]"
           />
           <Button size="xs" type="submit" disabled={!newBranchName.trim()}>
             Create
@@ -369,7 +369,7 @@ export function GitPane() {
                 void commit();
               }
             }}
-            className="him-textarea block w-full resize-none border-0 bg-transparent px-1 text-[10px] leading-relaxed text-mist-bright outline-none placeholder:text-mist-ghost"
+            className="him-textarea block w-full resize-none border-0 bg-transparent px-1 text-[12px] leading-relaxed text-mist-bright outline-none placeholder:text-mist-ghost"
           />
           <div className="flex items-center gap-1 pt-1">
             <Button
@@ -398,7 +398,7 @@ export function GitPane() {
                 Stage all
               </Button>
             )}
-            <span className="ml-auto font-mono text-[8px] text-mist-ghost">
+            <span className="ml-auto font-mono text-[11px] text-mist-ghost">
               {totalChanges} change{totalChanges === 1 ? '' : 's'}
             </span>
           </div>
@@ -407,13 +407,13 @@ export function GitPane() {
         {groups.staged.length > 0 && (
           <div className="mb-2">
             <div className="flex items-center gap-1 px-1 pb-1">
-              <span className="text-[8px] font-semibold uppercase tracking-[0.12em] text-mint/70">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-mint/70">
                 Staged
               </span>
-              <span className="font-mono text-[8px] text-mist-ghost">{groups.staged.length}</span>
+              <span className="font-mono text-[11px] text-mist-ghost">{groups.staged.length}</span>
               <button
                 onClick={() => unstage(groups.staged.map((file) => file.path))}
-                className="ml-auto flex h-4 items-center gap-0.5 rounded px-1 text-[8px] text-mist-ghost hover:text-mist"
+                className="ml-auto flex h-4 items-center gap-0.5 rounded px-1 text-[11px] text-mist-ghost hover:text-mist"
                 title="Unstage all"
               >
                 <Minus size={8} /> Unstage all
@@ -437,10 +437,10 @@ export function GitPane() {
         {groups.unstaged.length > 0 && (
           <div className="mb-2">
             <div className="flex items-center gap-1 px-1 pb-1">
-              <span className="text-[8px] font-semibold uppercase tracking-[0.12em] text-sand/80">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-sand/80">
                 Changes
               </span>
-              <span className="font-mono text-[8px] text-mist-ghost">{groups.unstaged.length}</span>
+              <span className="font-mono text-[11px] text-mist-ghost">{groups.unstaged.length}</span>
             </div>
             {groups.unstaged.map((file) => (
               <FileRow
@@ -461,10 +461,10 @@ export function GitPane() {
         {groups.untracked.length > 0 && (
           <div className="mb-2">
             <div className="flex items-center gap-1 px-1 pb-1">
-              <span className="text-[8px] font-semibold uppercase tracking-[0.12em] text-mist-faint">
+              <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-mist-faint">
                 Untracked
               </span>
-              <span className="font-mono text-[8px] text-mist-ghost">{groups.untracked.length}</span>
+              <span className="font-mono text-[11px] text-mist-ghost">{groups.untracked.length}</span>
             </div>
             {groups.untracked.map((file) => (
               <FileRow
@@ -481,15 +481,15 @@ export function GitPane() {
         {totalChanges === 0 && (
           <div className="mt-4 flex flex-col items-center gap-1.5 px-3 text-center">
             <Check size={14} className="text-mint/70" />
-            <span className="text-[9.5px] text-mist-faint">Working tree clean</span>
-            <span className="text-[8px] text-mist-ghost">
+            <span className="text-[11px] text-mist-faint">Working tree clean</span>
+            <span className="text-[11px] text-mist-ghost">
               Click a changed file to review its diff before committing.
             </span>
           </div>
         )}
 
         {totalChanges > 0 && (
-          <div className="mt-1 flex items-center gap-1 px-1 text-[8px] text-mist-ghost">
+          <div className="mt-1 flex items-center gap-1 px-1 text-[11px] text-mist-ghost">
             <RotateCcw size={8} /> Click a file to open a read-only diff tab.
           </div>
         )}

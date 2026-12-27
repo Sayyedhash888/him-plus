@@ -878,10 +878,10 @@ export function SettingsModal() {
         onClose={() => setSettingsOpen(false)}
         labelledBy="settings-title"
         wide
-        className="max-w-[1000px]"
+        className="settings-panel max-w-[1000px]"
       >
         <div className="flex h-full min-h-0">
-          <aside className="flex w-[228px] shrink-0 flex-col border-r border-line bg-ink-850/60">
+          <aside className="flex w-[228px] shrink-0 flex-col overflow-y-auto border-r border-line bg-ink-850/60">
             <div className="px-4 pb-3 pt-4">
               <div className="flex items-center gap-2">
                 <BrandMark size={25} alt="" />
@@ -899,7 +899,7 @@ export function SettingsModal() {
               <TabButton
                 active={tab === 'providers'}
                 icon={<KeyRound size={13} />}
-                label="Providers"
+                label="AI providers"
                 onClick={() => setTab('providers')}
                 trailing={
                   <span className="font-mono text-[9px] text-mist-ghost">{providers.length}</span>
@@ -908,7 +908,7 @@ export function SettingsModal() {
               <TabButton
                 active={tab === 'defaults'}
                 icon={<SlidersHorizontal size={13} />}
-                label="Model defaults"
+                label="Default models"
                 onClick={() => setTab('defaults')}
               />
               <TabButton
@@ -935,11 +935,11 @@ export function SettingsModal() {
                 <div className="flex items-center gap-1.5">
                   <ShieldCheck size={10} className="text-mint" />
                   <span className="text-[9px] font-semibold uppercase tracking-[0.12em] text-mist-faint">
-                    Local BYOK
+                    Your own API keys
                   </span>
                 </div>
                 <p className="mt-1.5 text-[9px] leading-relaxed text-mist-ghost">
-                  Keys, endpoints and catalogs are stored on this machine. No HIM+ cloud account.
+                  HIM+ stores your settings on this computer. Your chosen provider processes requests you send.
                 </p>
               </div>
             </div>
@@ -2329,7 +2329,7 @@ export function SettingsModal() {
                 <BrandBanner className="w-full max-w-[380px] rounded-xl border border-line shadow-inset" />
                 <div className="mt-3 flex items-center gap-2 text-[9.5px] text-mist-faint">
                   <span className="font-mono text-[9px] text-mist-faint">
-                    Version {appInfo?.version || '0.3.4'}
+                    Version {appInfo?.version || '0.3.5'}
                     {appInfo ? (appInfo.packaged ? ' · packaged' : ' · dev') : ''}
                   </span>
                   <span className="text-line">·</span>

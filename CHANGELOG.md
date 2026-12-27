@@ -9,6 +9,26 @@ rather than a stable API commitment.
 
 ## [Unreleased]
 
+## [0.3.5] - 2026-12-27
+
+### Added
+
+- A getting started guide, tab navigation, recently closed files and a save prompt when exiting.
+- Searchable local snippet packs with previews and per-pack switches.
+- Expression evaluation in the selected debug frame and automatic loading of local variables.
+
+### Changed
+
+- New installations start in IDE mode. Existing mode preferences are preserved.
+- Quick Open reuses its search index as you type and supports line and column jumps.
+- Agents rank relevant workspace paths and estimate prompt size more accurately.
+
+### Fixed
+
+- Edits made while saving text files or notebooks remain marked as unsaved.
+- Debugger variable expansion distinguishes same-named values, clearing breakpoints updates the adapter, and ended sessions return to idle.
+- Agent context no longer includes file lists or branch names from unrelated workspaces.
+
 ## [0.3.4] - 2026-12-13
 
 ### Added

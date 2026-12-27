@@ -1,4 +1,4 @@
-import { Bot, Bug, FolderTree, GitBranch, Search, Settings2 } from 'lucide-react';
+import { Blocks, Bot, Bug, FolderTree, GitBranch, Search, Settings2 } from 'lucide-react';
 import { cn } from '../../lib/utils';
 import { useEditorStore } from '../../store/editor';
 import { useCoreStore } from '../../store/core';
@@ -17,6 +17,11 @@ function RailButton({
   onClick(): void;
   children: ReactNode;
 }) {
+  const caption = label === 'Source control' ? 'Git'
+    : label === 'Run and Debug' ? 'Debug'
+    : label === 'Open Agent Mode' ? 'AI'
+    : label === 'Extensions' ? 'Packs'
+    : label === 'Explorer' ? 'Files' : label;
   return (
     <button
       onClick={onClick}
@@ -24,16 +29,17 @@ function RailButton({
       aria-label={label}
       aria-pressed={active}
       className={cn(
-        'relative flex h-8 w-8 items-center justify-center rounded-md transition-colors',
+        'relative flex min-h-12 w-14 flex-col items-center justify-center gap-1 rounded-md transition-colors',
         active
           ? 'bg-ink-800 text-accent shadow-inset'
-          : 'text-mist-faint hover:bg-ink-800/60 hover:text-mist',
+          : 'text-mist-dim hover:bg-ink-800/60 hover:text-mist',
       )}
     >
       {active && (
         <span className="absolute -left-[5px] top-1.5 bottom-1.5 w-[2px] rounded-full bg-accent" />
       )}
       {children}
+      <span className="text-[11px] font-medium">{caption}</span>
     </button>
   );
 }
@@ -48,7 +54,7 @@ export function ActivityRail() {
     (state) => state.config?.prefs.disableAgentMode === true,
   );
 
-  const openView = (view: 'explorer' | 'search' | 'git' | 'debug') => {
+  const openView = (view: 'explorer' | 'search' | 'git' | 'debug' | 'extensions') => {
     if (sidebarOpen && sidebarView === view) {
       setSidebarOpen(false);
       return;
@@ -58,34 +64,41 @@ export function ActivityRail() {
   };
 
   return (
-    <div className="flex w-11 shrink-0 flex-col items-center border-r border-line bg-ink-950/60 py-1.5">
+    <div className="flex w-16 shrink-0 flex-col items-center gap-1 overflow-y-auto border-r border-line bg-ink-950/60 py-1.5">
       <RailButton
         active={sidebarOpen && sidebarView === 'explorer'}
         label="Explorer"
         onClick={() => openView('explorer')}
       >
-        <FolderTree size={16} strokeWidth={1.7} />
+        <FolderTree size={18} strokeWidth={1.7} />
       </RailButton>
       <RailButton
         active={sidebarOpen && sidebarView === 'search'}
         label="Search"
         onClick={() => openView('search')}
       >
-        <Search size={16} strokeWidth={1.7} />
+        <Search size={18} strokeWidth={1.7} />
       </RailButton>
       <RailButton
         active={sidebarOpen && sidebarView === 'git'}
         label="Source control"
         onClick={() => openView('git')}
       >
-        <GitBranch size={16} strokeWidth={1.7} />
+        <GitBranch size={18} strokeWidth={1.7} />
       </RailButton>
       <RailButton
         active={sidebarOpen && sidebarView === 'debug'}
         label="Run and Debug"
         onClick={() => openView('debug')}
       >
-        <Bug size={16} strokeWidth={1.7} />
+        <Bug size={18} strokeWidth={1.7} />
+      </RailButton>
+      <RailButton
+        active={sidebarOpen && sidebarView === 'extensions'}
+        label="Extensions"
+        onClick={() => openView('extensions')}
+      >
+        <Blocks size={18} strokeWidth={1.7} />
       </RailButton>
       {!disableAgentMode && (
         <>
@@ -94,7 +107,7 @@ export function ActivityRail() {
             label="Open Agent Mode"
             onClick={() => switchMode('agent')}
           >
-            <Bot size={16} strokeWidth={1.7} />
+            <Bot size={18} strokeWidth={1.7} />
           </RailButton>
         </>
       )}
@@ -103,7 +116,7 @@ export function ActivityRail() {
         label="Settings"
         onClick={() => setSettingsOpen(true)}
       >
-        <Settings2 size={15} strokeWidth={1.7} />
+        <Settings2 size={18} strokeWidth={1.7} />
       </RailButton>
     </div>
   );

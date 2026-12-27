@@ -10,7 +10,6 @@ import {
   FilePlus,
   FolderOpen,
   FolderPlus,
-  GitBranch,
   RefreshCw,
   Scissors,
   Trash2,
@@ -246,6 +245,13 @@ export function FileExplorer() {
     setContextMenu(null);
   };
 
+  const requested = useCoreStore(state => state.newFileRequested);
+  useEffect(() => {
+    if (!requested) return;
+    useCoreStore.getState().requestNewFile(false);
+    if (workspace) openDialog('file', workspace);
+  }, [requested, workspace]);
+
   const submitDialog = async () => {
     if (!dialog) return;
     const name = dialogName.trim();
@@ -292,6 +298,7 @@ export function FileExplorer() {
       }
       await loadDir(dialog.baseDir);
       useCoreStore.getState().bumpFs();
+      void useCoreStore.getState().refreshWorkspaceFiles();
       void useCoreStore.getState().refreshGit();
       setDialog(null);
     } catch (error) {
@@ -325,6 +332,7 @@ export function FileExplorer() {
       setSelectedNode((prev) => (prev && isUnderDeleted(prev.path) ? null : prev));
       setSelectedPaths((prev) => prev.filter((p) => !isUnderDeleted(p)));
       useCoreStore.getState().bumpFs();
+      void useCoreStore.getState().refreshWorkspaceFiles();
       void useCoreStore.getState().refreshGit();
       toast(
         'success',
@@ -396,6 +404,7 @@ export function FileExplorer() {
         setSelectedNode({ path: pastedPaths[0], isDirectory: Boolean(srcNode?.isDirectory) });
       }
       useCoreStore.getState().bumpFs();
+      void useCoreStore.getState().refreshWorkspaceFiles();
       void useCoreStore.getState().refreshGit();
       toast('success', pasted === 1 ? `Pasted ${basename(pastedPaths[0])}.` : `Pasted ${pasted} items.`);
     }
@@ -431,6 +440,7 @@ export function FileExplorer() {
         setSelectedNode({ path: movedPaths[0], isDirectory: Boolean(nodeByPath.get(sources[0].toLowerCase())?.isDirectory) });
       }
       useCoreStore.getState().bumpFs();
+      void useCoreStore.getState().refreshWorkspaceFiles();
       void useCoreStore.getState().refreshGit();
       toast('success', moved === 1 ? `Moved ${basename(movedPaths[0])}.` : `Moved ${moved} items.`);
     }
@@ -466,7 +476,7 @@ export function FileExplorer() {
     if (entries.length === 0) {
       return (
         <div
-          className="px-2 py-1.5 text-[9px] italic text-mist-ghost"
+          className="px-2 py-1.5 text-[11px] italic text-mist-ghost"
           style={{ paddingLeft: 12 + depth * 12 }}
         >
           empty folder
@@ -567,7 +577,7 @@ export function FileExplorer() {
             }}
             title={relative}
             className={cn(
-              'group flex h-[23px] cursor-default select-none items-center gap-1 pr-2 text-[10.5px] outline-none transition-colors',
+              'group flex h-7 cursor-pointer select-none items-center gap-1 pr-2 text-[13px] outline-none transition-colors',
               isCut && 'opacity-50',
               isDropTarget
                 ? 'bg-accent/20 text-mist-bright ring-1 ring-inset ring-accent/60'
@@ -603,7 +613,7 @@ export function FileExplorer() {
             {gitLetter && (
               <span
                 className={cn(
-                  'shrink-0 font-mono text-[8px]',
+                  'shrink-0 font-mono text-[11px]',
                   gitLetter === 'M'
                     ? 'text-sand'
                     : gitLetter === 'D'
@@ -732,11 +742,11 @@ export function FileExplorer() {
     >
       <div className="flex h-9 shrink-0 items-center justify-between border-b border-line px-2.5">
         <div className="flex items-center gap-1.5">
-          <span className="text-[9.5px] font-semibold uppercase tracking-[0.16em] text-mist-faint">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.16em] text-mist-faint">
             Explorer
           </span>
           {selectedPaths.length > 1 && (
-            <span className="rounded bg-accent/15 px-1.5 py-px font-mono text-[8px] text-accent-soft">
+            <span className="rounded bg-accent/15 px-1.5 py-px font-mono text-[11px] text-accent-soft">
               {selectedPaths.length}
             </span>
           )}
@@ -761,7 +771,7 @@ export function FileExplorer() {
           onDragOver={(event) => handleDragOverDir(event, normalizePath(workspace))}
           onDrop={(event) => void handleDropIntoDir(event, normalizePath(workspace))}
           className={cn(
-            'flex h-7 shrink-0 cursor-default items-center gap-1.5 border-b border-line/70 px-2.5 text-[9px] text-mist-faint hover:text-mist',
+            'flex h-7 shrink-0 cursor-default items-center gap-1.5 border-b border-line/70 px-2.5 text-[11px] text-mist-faint hover:text-mist',
             isRootDropTarget && 'bg-accent/20 text-mist-bright ring-1 ring-inset ring-accent/60',
           )}
           title="Select workspace root (or drop files here to move to root)"
@@ -771,11 +781,7 @@ export function FileExplorer() {
           <span className="min-w-0 flex-1 truncate font-medium uppercase tracking-[0.06em]">
             {basename(workspace)}
           </span>
-          {git?.isRepo && git.branch && (
-            <span className="flex min-w-0 items-center gap-1 truncate font-mono text-[8px] text-mist-ghost">
-              <GitBranch size={8} className="shrink-0" /> <span className="truncate">{git.branch}</span>
-            </span>
-          )}
+
         </div>
       )}
       <div
@@ -809,9 +815,9 @@ export function FileExplorer() {
             <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-lg border border-line bg-ink-850 text-mist-faint">
               <FolderOpen size={16} />
             </div>
-            <div className="text-[11px] font-medium text-mist">No folder open</div>
-            <p className="mt-1 text-[9.5px] leading-relaxed text-mist-faint">
-              Open a workspace to browse files, use git badges and edit with Monaco.
+            <div className="text-[12px] font-medium text-mist">No folder open</div>
+            <p className="mt-1 text-[11px] leading-relaxed text-mist-faint">
+              Your files and folders will appear here.
             </p>
             <Button
               size="sm"
@@ -825,7 +831,7 @@ export function FileExplorer() {
           </div>
         ) : rootError ? (
           <div className="px-3 py-4">
-            <p className="text-[10px] leading-relaxed text-coral-soft">{rootError}</p>
+            <p className="text-[12px] leading-relaxed text-coral-soft">{rootError}</p>
             <Button
               size="xs"
               variant="ghost"
@@ -1029,8 +1035,8 @@ export function FileExplorer() {
                 ? 'New folder'
                 : 'New file'}
           </h3>
-          <p className="mt-1 text-[9.5px] text-mist-faint">
-            In {dialog ? relativeTo(workspace || '', dialog.baseDir) || '.' : ''}
+          <p className="mt-1 text-[11px] text-mist-faint">
+            In {dialog ? relativeTo(workspace || '', dialog.baseDir) || dialog.baseDir : ''}
           </p>
           <input
             ref={dialogInputRef}
@@ -1045,11 +1051,15 @@ export function FileExplorer() {
                 void submitDialog();
               }
             }}
-            placeholder={dialog?.kind === 'folder' ? 'components' : 'new-file.ts'}
+            aria-label={dialog?.kind === 'folder' ? 'Folder name' : 'File name'}
+            placeholder={dialog?.kind === 'folder' ? 'components' : 'Example: hello.py'}
             spellCheck={false}
-            className="him-input mt-3 h-8 font-mono text-[11px]"
+            className="him-input mt-3 h-8 font-mono text-[12px]"
           />
-          {dialogError && <p className="mt-1.5 text-[10px] text-coral-soft">{dialogError}</p>}
+          {dialog?.kind === 'file' && (
+            <p className="mt-2 text-xs text-mist-dim">Include an extension, such as .py for Python or .txt for plain text.</p>
+          )}
+          {dialogError && <p className="mt-1.5 text-[12px] text-coral-soft">{dialogError}</p>}
           <div className="mt-4 flex justify-end gap-2">
             <Button size="sm" variant="ghost" onClick={() => setDialog(null)}>
               Cancel
@@ -1108,7 +1118,7 @@ function ContextItem({
       onMouseDown={(event) => event.stopPropagation()}
       onClick={onClick}
       className={cn(
-        'flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[10px] transition-colors',
+        'flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[12px] transition-colors',
         disabled
           ? 'cursor-default text-mist-ghost opacity-45'
           : danger
@@ -1118,7 +1128,7 @@ function ContextItem({
     >
       <span className={danger && !disabled ? 'text-coral/80' : 'text-mist-ghost'}>{icon}</span>
       <span className="flex-1 truncate">{label}</span>
-      {shortcut && <span className="font-mono text-[8.5px] text-mist-ghost">{shortcut}</span>}
+      {shortcut && <span className="font-mono text-[11px] text-mist-ghost">{shortcut}</span>}
     </button>
   );
 }

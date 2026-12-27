@@ -1,3 +1,4 @@
+import { him, cleanErrorMessage } from '../../lib/bridge';
 import { useState } from 'react';
 import {
   ArrowDownToLine,
@@ -38,6 +39,8 @@ function VariableNode({
           if (!open && !variable.children) await loadVariable(variable);
           setOpen((value) => !value);
         }}
+        title={variable.name + " = " + variable.value}
+        aria-expanded={expandable ? open : undefined}
         className="flex w-full items-start gap-1 rounded px-1 py-0.5 text-left hover:bg-ink-800/70"
         style={{ paddingLeft: `${4 + depth * 10}px` }}
       >
@@ -50,7 +53,7 @@ function VariableNode({
             )
           ) : null}
         </span>
-        <span className="min-w-0 flex-1 truncate font-mono text-[9px] text-mist-dim">
+        <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-mist-dim">
           <span className="text-azure/80">{variable.name}</span>
           {variable.type ? <span className="text-mist-ghost">: {variable.type}</span> : null}
           <span className="ml-1 text-mist-faint">{variable.value}</span>
@@ -78,7 +81,7 @@ function ScopeSection({
   loadScope(scope: DebugScope): Promise<void>;
   loadVariable(variable: DebugVariable): Promise<void>;
 }) {
-  const [open, setOpen] = useState(scope.name === 'Locals');
+  const [open, setOpen] = useState(scope.name === 'Locals' && !scope.expensive);
   return (
     <div className="mb-1 overflow-hidden rounded border border-line/70">
       <button
@@ -86,11 +89,11 @@ function ScopeSection({
           if (!open && !scope.variables) await loadScope(scope);
           setOpen((value) => !value);
         }}
-        className="flex h-6 w-full items-center gap-1 bg-ink-900/60 px-1.5 text-left text-[8.5px] text-mist-faint hover:text-mist"
+        className="flex h-6 w-full items-center gap-1 bg-ink-900/60 px-1.5 text-left text-[11px] text-mist-faint hover:text-mist"
       >
         {open ? <ChevronDown size={8} /> : <ChevronRight size={8} />}
         <span className="font-medium">{scope.name}</span>
-        {scope.expensive && <span className="ml-auto text-[8px] text-mist-ghost">expensive</span>}
+        {scope.expensive && <span className="ml-auto text-[11px] text-mist-ghost">expensive</span>}
       </button>
       {open && (
         <div className="py-0.5">
@@ -103,14 +106,49 @@ function ScopeSection({
             />
           ))}
           {!scope.variables && (
-            <div className="px-2 py-1 text-[8.5px] text-mist-ghost">Loading…</div>
+            <div className="px-2 py-1 text-[11px] text-mist-ghost">Loading…</div>
           )}
           {scope.variables && scope.variables.length === 0 && (
-            <div className="px-2 py-1 text-[8.5px] text-mist-ghost">(no variables)</div>
+            <div className="px-2 py-1 text-[11px] text-mist-ghost">(no variables)</div>
           )}
         </div>
       )}
     </div>
+  );
+}
+
+function EvaluateExpression({ frameId }: { frameId: number }) {
+  const [expression, setExpression] = useState('');
+  const [result, setResult] = useState('');
+  const [busy, setBusy] = useState(false);
+  return (
+    <form className="mb-3 border-b border-line pb-3" onSubmit={async event => {
+      event.preventDefault();
+      if (!expression.trim() || busy) return;
+      setBusy(true);
+      try {
+        const reply = await him.debug.request({
+          command: 'evaluate', args: { frameId, expression: expression.trim(), context: 'repl' },
+        }) as { result: string };
+        setResult(reply.result || '(no output)');
+      } catch (error) {
+        setResult(cleanErrorMessage(error));
+      } finally {
+        setBusy(false);
+      }
+    }}>
+      <label className="block text-xs text-mist">
+        Evaluate in selected frame
+        <input value={expression} onChange={e => { setExpression(e.target.value); setResult(''); }}
+          placeholder="len(items)" disabled={busy} autoComplete="off"
+          className="mt-2 w-full rounded border border-line bg-ink-950 px-2 py-1.5 font-mono text-xs focus:border-accent" />
+      </label>
+      <div className="mt-2 flex items-center gap-2">
+        <span className="flex-1 text-[11px] text-mist-dim">Runs code in the paused program.</span>
+        <Button type="submit" size="xs" loading={busy} disabled={!expression.trim()}>Evaluate</Button>
+      </div>
+      <output className="mt-1 block max-h-40 overflow-auto whitespace-pre-wrap break-all font-mono text-xs text-accent-soft">{result}</output>
+    </form>
   );
 }
 
@@ -146,7 +184,7 @@ export function DebugPane() {
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex h-9 shrink-0 items-center gap-1.5 border-b border-line px-2.5">
         <SectionLabel>Run &amp; Debug</SectionLabel>
-        <span className="ml-auto flex items-center gap-1 font-mono text-[8px] text-mist-ghost">
+        <span className="ml-auto flex items-center gap-1 font-mono text-[11px] text-mist-ghost">
           <span
             className={cn(
               'h-1.5 w-1.5 rounded-full',
@@ -250,7 +288,7 @@ export function DebugPane() {
       </div>
 
       {error && (
-        <div className="mx-2 mt-1.5 rounded border border-coral/25 bg-coral-deep/15 px-2 py-1.5 text-[8.5px] leading-relaxed text-coral-soft">
+        <div className="mx-2 mt-1.5 rounded border border-coral/25 bg-coral-deep/15 px-2 py-1.5 text-[11px] leading-relaxed text-coral-soft">
           {error}
         </div>
       )}
@@ -258,16 +296,16 @@ export function DebugPane() {
       <div className="thin-scrollbar min-h-0 flex-1 overflow-y-auto px-2 py-2">
         <div className="mb-2">
           <div className="flex items-center gap-1 px-1 pb-1">
-            <span className="text-[8px] font-semibold uppercase tracking-[0.12em] text-mist-faint">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-mist-faint">
               Breakpoints
             </span>
-            <span className="font-mono text-[8px] text-mist-ghost">
+            <span className="font-mono text-[11px] text-mist-ghost">
               {breakpointEntries.reduce((total, [, lines]) => total + lines.length, 0)}
             </span>
             {breakpointEntries.length > 0 && (
               <button
                 onClick={clearBreakpoints}
-                className="ml-auto flex h-4 items-center gap-0.5 rounded px-1 text-[8px] text-mist-ghost hover:text-coral-soft"
+                className="ml-auto flex h-4 items-center gap-0.5 rounded px-1 text-[11px] text-mist-ghost hover:text-coral-soft"
                 title="Remove all breakpoints"
               >
                 <Trash2 size={8} /> Clear
@@ -275,7 +313,7 @@ export function DebugPane() {
             )}
           </div>
           {breakpointEntries.length === 0 && (
-            <p className="px-1 text-[8.5px] leading-relaxed text-mist-ghost">
+            <p className="px-1 text-[11px] leading-relaxed text-mist-ghost">
               Click in the editor&apos;s glyph margin (or press F9) to add a breakpoint.
             </p>
           )}
@@ -283,7 +321,7 @@ export function DebugPane() {
             const displayPath = workspace ? relativeTo(workspace, key) : key;
             return (
               <div key={key} className="mb-0.5">
-                <div className="truncate px-1 font-mono text-[8.5px] text-mist-faint" title={key}>
+                <div className="truncate px-1 font-mono text-[11px] text-mist-faint" title={key}>
                   {displayPath}
                 </div>
                 {lines.map((line) => (
@@ -294,7 +332,7 @@ export function DebugPane() {
                     <span className="h-1.5 w-1.5 rounded-full bg-coral/80" />
                     <button
                       onClick={() => revealInEditor(key, line)}
-                      className="flex-1 text-left font-mono text-[9px] text-mist-dim hover:text-mist-bright"
+                      className="flex-1 text-left font-mono text-[11px] text-mist-dim hover:text-mist-bright"
                     >
                       line {line}
                     </button>
@@ -314,7 +352,7 @@ export function DebugPane() {
 
         {frames.length > 0 && (
           <div className="mb-2">
-            <div className="px-1 pb-1 text-[8px] font-semibold uppercase tracking-[0.12em] text-mist-faint">
+            <div className="px-1 pb-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-mist-faint">
               Call stack
             </div>
             {frames.map((frame) => (
@@ -327,10 +365,10 @@ export function DebugPane() {
                 )}
                 title={frame.path || frame.name}
               >
-                <span className="min-w-0 flex-1 truncate font-mono text-[9px] text-mist-dim">
+                <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-mist-dim">
                   {frame.name}
                 </span>
-                <span className="shrink-0 font-mono text-[8px] text-mist-ghost">
+                <span className="shrink-0 font-mono text-[11px] text-mist-ghost">
                   {frame.path ? `${frame.path.split(/[\\/]/).pop()}:${frame.line}` : `line ${frame.line}`}
                 </span>
               </button>
@@ -338,14 +376,17 @@ export function DebugPane() {
           </div>
         )}
 
+        {paused && selectedFrameId !== null && (
+          <EvaluateExpression key={selectedFrameId} frameId={selectedFrameId} />
+        )}
         {scopes.length > 0 && (
           <div className="mb-2">
-            <div className="px-1 pb-1 text-[8px] font-semibold uppercase tracking-[0.12em] text-mist-faint">
+            <div className="px-1 pb-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-mist-faint">
               Variables
             </div>
             {scopes.map((scope) => (
               <ScopeSection
-                key={scope.name}
+                key={selectedFrameId + "/" + scope.variablesReference}
                 scope={scope}
                 loadScope={loadScope}
                 loadVariable={loadVariable}
@@ -356,10 +397,10 @@ export function DebugPane() {
 
         {consoleLines.length > 0 && (
           <div>
-            <div className="px-1 pb-1 text-[8px] font-semibold uppercase tracking-[0.12em] text-mist-faint">
+            <div className="px-1 pb-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-mist-faint">
               Debug console
             </div>
-            <pre className="thin-scrollbar max-h-[200px] overflow-auto rounded border border-line/70 bg-ink-950 px-1.5 py-1 font-mono text-[8.5px] leading-relaxed text-mist-dim">
+            <pre className="thin-scrollbar max-h-[200px] overflow-auto rounded border border-line/70 bg-ink-950 px-1.5 py-1 font-mono text-[11px] leading-relaxed text-mist-dim">
               {consoleLines.join('')}
             </pre>
           </div>
@@ -368,7 +409,7 @@ export function DebugPane() {
         {status === 'idle' && frames.length === 0 && (
           <div className="mt-4 flex flex-col items-center gap-1.5 px-3 text-center">
             <Bug size={15} className="text-mist-faint" />
-            <span className="text-[9px] leading-relaxed text-mist-ghost">
+            <span className="text-[11px] leading-relaxed text-mist-ghost">
               Supports Python (debugpy), Go (dlv), C/C++ (gdb / codelldb), Rust (codelldb), or custom .him/launch.json. Open a file, set
               breakpoints, then press F5.
             </span>

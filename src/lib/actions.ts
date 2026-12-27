@@ -80,6 +80,15 @@ export function toggleMode(): void {
   switchMode(useCoreStore.getState().mode === 'agent' ? 'ide' : 'agent');
 }
 
+export async function newProjectFile() {
+  if (!useCoreStore.getState().workspace) await openWorkspace();
+  const core = useCoreStore.getState();
+  if (!core.workspace) return;
+  if (core.mode !== 'ide') switchMode('ide');
+  useEditorStore.getState().setSidebarView('explorer');
+  core.requestNewFile(true);
+}
+
 export async function openWorkspace(
   targetPath?: string,
   options: { silent?: boolean; remember?: boolean } = {},

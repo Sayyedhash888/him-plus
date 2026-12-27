@@ -5,6 +5,10 @@ import { IdeMode } from './components/ide/IdeMode';
 import { SettingsModal } from './components/SettingsModal';
 import { StatusBar } from './components/StatusBar';
 import { TopBar } from './components/TopBar';
+import { useExtensions, registerSnippetPacks } from './store/extensions';
+import { ExitGuard } from './components/ExitGuard';
+import { GettingStarted } from './components/GettingStarted';
+import { newProjectFile } from './lib/actions';
 import { QuickOpen } from './components/QuickOpen';
 import { Button, Toasts } from './components/ui';
 import { BrandBanner, BrandMark } from './components/Brand';
@@ -89,7 +93,7 @@ function BootSplash() {
       </div>
       <div className="relative flex items-center justify-between px-4 pb-3 font-mono text-[8px] uppercase tracking-[0.18em] text-mist-ghost">
         <span>Local · BYOK</span>
-        <span>v0.3.4</span>
+        <span>v0.3.5</span>
       </div>
     </div>
   );
@@ -127,6 +131,8 @@ function BootFailure({ message }: { message: string }) {
 }
 
 export default function App() {
+  const packs = useExtensions(state => state.packs);
+  useEffect(() => registerSnippetPacks(packs), [packs]);
   const booted = useCoreStore((state) => state.booted);
   const bootError = useCoreStore((state) => state.bootError);
   const mode = useCoreStore((state) => state.mode);
@@ -219,6 +225,41 @@ export default function App() {
       // the program running inside it (Ctrl+J is a newline).
       const target = event.target as HTMLElement | null;
       const inTerminal = Boolean(target?.closest?.('.xterm'));
+      const core = useCoreStore.getState();
+      if (core.helpOpen || document.querySelector('#exit-guard[open]')) return;
+      if (!inTerminal && !core.quickOpen && !core.settingsOpen && !document.querySelector('[aria-modal="true"]')) {
+        if (core.mode === 'ide' && mod && !event.altKey) {
+          const key = event.key.toLowerCase();
+          if (key === 'tab' || (key === 'w' && !event.shiftKey) || (key === 't' && event.shiftKey)) {
+            event.preventDefault();
+            event.stopPropagation();
+            const editor = useEditorStore.getState();
+            if (key === 'tab') editor.cycleTab(event.shiftKey ? -1 : 1);
+            else if (!event.repeat && key === 'w') window.dispatchEvent(new Event('him:close-tab'));
+            else if (!event.repeat) void editor.reopenClosed();
+            return;
+          }
+        }
+        if (mod && event.shiftKey && !event.altKey && event.key.toLowerCase() === 'x') {
+          event.preventDefault();
+          event.stopPropagation();
+          core.setMode('ide');
+          useEditorStore.getState().setSidebarView('extensions');
+          return;
+        }
+        if (event.key === 'F1' && !mod && !event.shiftKey && !event.altKey) {
+          event.preventDefault();
+          event.stopPropagation();
+          core.setHelpOpen(true);
+          return;
+        }
+        if (mod && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'n' && core.mode === 'ide') {
+          event.preventDefault();
+          event.stopPropagation();
+          if (!event.repeat) void newProjectFile();
+          return;
+        }
+      }
       if (useCoreStore.getState().mode === 'ide' && !inTerminal) {
         if (event.key === 'F5') {
           event.preventDefault();
@@ -233,7 +274,8 @@ export default function App() {
           event.preventDefault();
           event.stopPropagation();
           const editor = useEditorStore.getState();
-          const tab = editor.tabs.find((item) => item.path === editor.activePath);
+          const path = editor.activeGroup === 'split' ? editor.splitPath : editor.activePath;
+          const tab = editor.tabs.find((item) => item.path === path);
           if (tab && (!tab.kind || tab.kind === 'text')) {
             useDebugStore.getState().toggleBreakpoint(tab.path, editor.cursor.line);
           }
@@ -280,7 +322,8 @@ export default function App() {
         if (useCoreStore.getState().mode === 'ide') {
           event.preventDefault();
           event.stopPropagation();
-          void useEditorStore.getState().save();
+          if (event.shiftKey) void useEditorStore.getState().saveAll();
+          else void useEditorStore.getState().save();
         }
         return;
       }
@@ -326,6 +369,8 @@ export default function App() {
         <StatusBar />
         <SettingsModal />
         <QuickOpen />
+        <GettingStarted />
+        <ExitGuard />
         {droppingFiles && (
           <div className="pointer-events-none fixed inset-0 z-[200] flex items-center justify-center scrim backdrop-blur-[1px]">
             <div className="flex items-center gap-2.5 rounded-xl border-2 border-dashed border-accent/40 bg-ink-850/95 px-6 py-4 shadow-panel">

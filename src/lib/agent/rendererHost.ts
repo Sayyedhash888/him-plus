@@ -53,8 +53,8 @@ function workspaceContext(workspaceRoot: string): WorkspaceContext {
   const editor = useEditorStore.getState();
   const sameWorkspace = core.workspace === workspaceRoot;
   return {
-    root: core.workspace || null,
-    files: core.workspaceFiles ?? [],
+    root: workspaceRoot,
+    files: sameWorkspace ? core.workspaceFiles : [],
     // Raw absolute paths: the loop relativises them with the same helper both
     // hosts use, so path handling lives in exactly one place.
     //
@@ -63,8 +63,8 @@ function workspaceContext(workspaceRoot: string): WorkspaceContext {
     // unnormalised on purpose — it is what the loop always did, and normalising
     // it here would change behaviour for drive-letter case and separator variants.
     openTabs: sameWorkspace ? editor.tabs.map((tab) => tab.path) : [],
-    activeFile: sameWorkspace && editor.activePath ? editor.activePath : null,
-    branch: core.git?.branch ?? null,
+    activeFile: sameWorkspace ? (editor.activeGroup === 'split' ? editor.splitPath : editor.activePath) : null,
+    branch: sameWorkspace ? core.git?.branch ?? null : null,
     platform: platformValue(),
   };
 }

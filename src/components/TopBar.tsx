@@ -9,6 +9,8 @@ import {
   FolderGit2,
   GitBranch,
   Minus,
+  CircleHelp,
+  Search,
   Settings2,
   Square,
   X,
@@ -62,7 +64,7 @@ export function TopBar() {
 
   return (
     <header
-      className="app-drag relative z-50 grid h-11 shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b border-line bg-ink-900/95 px-2 backdrop-blur"
+      className="app-drag relative z-50 grid h-12 shrink-0 grid-cols-[1fr_auto_1fr] items-center border-b border-line bg-ink-900/95 px-2 backdrop-blur"
       onDoubleClick={(event) => {
         if ((event.target as HTMLElement).closest('button, input, a')) return;
         toggleWindow();
@@ -76,17 +78,17 @@ export function TopBar() {
           <BrandLockup size={26} />
         </div>
         <div className="h-4 w-px bg-line" />
-        <div ref={workspaceRef} className="relative app-no-drag">
+        <div ref={workspaceRef} className="relative min-w-0 app-no-drag">
           <button
             onClick={() => setWorkspaceOpen((value) => !value)}
             className={cn(
-              'flex h-7 max-w-[245px] min-w-0 items-center gap-1.5 rounded-md px-1.5 text-left transition-colors hover:bg-ink-800',
+              'flex h-7 w-full max-w-[245px] min-w-0 items-center gap-1.5 rounded-md px-1.5 text-left transition-colors hover:bg-ink-800',
               workspaceOpen && 'bg-ink-800',
             )}
             title={workspace || 'Open a workspace'}
           >
             <FolderGit2 size={12} className="shrink-0 text-mist-faint" />
-            <span className="min-w-0 truncate text-[11px] text-mist">
+            <span className="min-w-0 truncate text-[12px] text-mist">
               {workspace ? basename(workspace) : 'Open workspace'}
             </span>
             {git?.branch && (
@@ -140,7 +142,7 @@ export function TopBar() {
                       setWorkspaceOpen(false);
                       void openWorkspace();
                     }}
-                    className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[11px] text-mist transition-colors hover:bg-ink-750 hover:text-mist-bright"
+                    className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[12px] text-mist transition-colors hover:bg-ink-750 hover:text-mist-bright"
                   >
                     <FolderOpen size={12} className="text-mist-faint" /> Open folder…
                   </button>
@@ -151,7 +153,7 @@ export function TopBar() {
                           him.app.showItemInFolder(workspace);
                           setWorkspaceOpen(false);
                         }}
-                        className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[11px] text-mist transition-colors hover:bg-ink-750 hover:text-mist-bright"
+                        className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[12px] text-mist transition-colors hover:bg-ink-750 hover:text-mist-bright"
                       >
                         <ExternalLink size={12} className="text-mist-faint" /> Reveal in file explorer
                       </button>
@@ -161,7 +163,7 @@ export function TopBar() {
                           toast('success', 'Workspace path copied.');
                           setWorkspaceOpen(false);
                         }}
-                        className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[11px] text-mist transition-colors hover:bg-ink-750 hover:text-mist-bright"
+                        className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[12px] text-mist transition-colors hover:bg-ink-750 hover:text-mist-bright"
                       >
                         <Copy size={12} className="text-mist-faint" /> Copy path
                       </button>
@@ -173,7 +175,7 @@ export function TopBar() {
                       setWorkspaceOpen(false);
                       setSettingsOpen(true);
                     }}
-                    className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[11px] text-mist transition-colors hover:bg-ink-750 hover:text-mist-bright"
+                    className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[12px] text-mist transition-colors hover:bg-ink-750 hover:text-mist-bright"
                   >
                     <Settings2 size={12} className="text-mist-faint" /> Settings
                   </button>
@@ -186,7 +188,7 @@ export function TopBar() {
 
       <div className="app-no-drag flex items-center justify-center">
         {useConfigStore((state) => state.config?.prefs.disableAgentMode === true) ? (
-          <div className="flex h-8 items-center gap-1.5 rounded-lg border border-line bg-ink-850/80 px-3 text-[11px] font-medium text-mist-bright shadow-inset">
+          <div className="flex h-8 items-center gap-1.5 rounded-lg border border-line bg-ink-850/80 px-3 text-[12px] font-medium text-mist-bright shadow-inset">
             <Code2 size={13} className="text-mint" />
             IDE
           </div>
@@ -201,14 +203,16 @@ export function TopBar() {
               />
               <button
                 data-testid="mode-agent"
+                aria-pressed={mode === 'agent'}
+                title="Work with AI agents (Ctrl+Shift+M)"
                 onClick={() => switchMode('agent')}
                 className={cn(
-                  'relative z-10 flex h-full w-[102px] items-center justify-center gap-1.5 rounded-[5px] text-[11px] font-medium transition-colors',
+                  'relative z-10 flex h-full w-[102px] items-center justify-center gap-1.5 rounded-[5px] text-[12px] font-medium transition-colors',
                   mode === 'agent' ? 'text-mist-bright' : 'text-mist-faint hover:text-mist',
                 )}
               >
                 <Bot size={13} className={mode === 'agent' ? 'text-accent' : ''} />
-                Agent
+                AI Agents
                 {runningAgents > 0 || waitingAgents > 0 ? (
                   <span className="ml-0.5 flex items-center">
                     {waitingAgents > 0 ? (
@@ -221,14 +225,16 @@ export function TopBar() {
               </button>
               <button
                 data-testid="mode-ide"
+                aria-pressed={mode === 'ide'}
+                title="Edit and run code (Ctrl+Shift+M)"
                 onClick={() => switchMode('ide')}
                 className={cn(
-                  'relative z-10 flex h-full w-[102px] items-center justify-center gap-1.5 rounded-[5px] text-[11px] font-medium transition-colors',
+                  'relative z-10 flex h-full w-[102px] items-center justify-center gap-1.5 rounded-[5px] text-[12px] font-medium transition-colors',
                   mode === 'ide' ? 'text-mist-bright' : 'text-mist-faint hover:text-mist',
                 )}
               >
                 <Code2 size={13} className={mode === 'ide' ? 'text-mint' : ''} />
-                IDE
+                Editor
               </button>
             </div>
             <Tooltip label="Switch workspace mode" shortcut="Ctrl Shift M" side="bottom">
@@ -241,11 +247,27 @@ export function TopBar() {
       </div>
 
       <div className="app-no-drag flex min-w-0 items-center justify-end gap-1">
+        <IconButton
+          label="Find files or commands (Ctrl+P)"
+          size="sm"
+          onClick={() => useCoreStore.getState().setQuickOpen(true)}
+        >
+          <Search size={14} />
+        </IconButton>
+        <button
+          title="Getting started (F1)"
+          onClick={() => useCoreStore.getState().setHelpOpen(true)}
+          className="flex h-7 shrink-0 items-center gap-1.5 rounded-md px-1.5 text-xs text-mist-dim hover:bg-ink-800 hover:text-mist-bright"
+        >
+          <CircleHelp size={15} /><span className="inline">Help</span>
+        </button>
         <ThemeMenu />
-        {mode === 'agent' && activeSession?.backend === 'acp' ? (
-          <AcpModelMenu session={activeSession} placement="down" />
-        ) : (
-          <ModelMenu />
+        {mode === 'agent' && (
+          <div className="hidden min-[1300px]:block">
+            {activeSession?.backend === 'acp' ? (
+              <AcpModelMenu session={activeSession} placement="down" />
+            ) : <ModelMenu compact />}
+          </div>
         )}
         <div className="mx-1 h-4 w-px bg-line" />
         <IconButton

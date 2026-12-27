@@ -9,6 +9,7 @@ import { BottomDock } from './BottomDock';
 import { EditorArea } from './EditorArea';
 import { FileExplorer } from './FileExplorer';
 import { GitPane } from './GitPane';
+import { ExtensionsPane } from './ExtensionsPane';
 import { DebugPane } from './DebugPane';
 import { SearchPane } from './SearchPane';
 
@@ -37,7 +38,7 @@ export function IdeMode({ active }: { active: boolean }) {
 
   // Keep the editor column usable: the rail, both handles and a 360px editor
   // have to fit before either panel may take more width.
-  const budget = Math.max(480, viewport.width - 44 - 8 - 360);
+  const budget = Math.max(480, viewport.width - 64 - 8 - 360);
   const sidebarMax = Math.max(200, Math.min(560, budget - (aiPanelOpen ? aiPanel.size : 0)));
   const aiPanelMax = Math.max(280, Math.min(820, budget - (sidebarOpen ? sidebar.size : 0)));
   const sidebarSize = Math.min(sidebar.size, sidebarMax);
@@ -57,6 +58,8 @@ export function IdeMode({ active }: { active: boolean }) {
             <GitPane />
           ) : sidebarView === 'debug' ? (
             <DebugPane />
+          ) : sidebarView === 'extensions' ? (
+            <ExtensionsPane />
           ) : (
             <SearchPane />
           )}

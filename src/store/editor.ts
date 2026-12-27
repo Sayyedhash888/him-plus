@@ -35,7 +35,7 @@ interface EditorStore {
   lspDiagnostics: Record<string, Problem[]>;
   compilerProblems: Record<string, Problem[]>;
   cursor: { line: number; column: number };
-  sidebarView: 'explorer' | 'search' | 'git' | 'debug';
+  sidebarView: 'explorer' | 'search' | 'git' | 'debug' | 'extensions';
   sidebarOpen: boolean;
   aiPanelOpen: boolean;
   bottomOpen: boolean;
@@ -48,7 +48,10 @@ interface EditorStore {
   closeSplit(): void;
   setActiveGroup(group: 'primary' | 'split'): void;
   openDiff(path: string, original: string, modified: string): void;
-  closeTab(path: string): void;
+  closeTab(path: string, remember?: boolean): void;
+  recentlyClosed: string[];
+  reopenClosed(): Promise<void>;
+  cycleTab(direction: 1 | -1): void;
   closeTabsUnder(path: string): void;
   updatePath(oldPath: string, newPath: string): void;
   updatePathPrefix(oldPrefix: string, newPrefix: string): void;
@@ -57,7 +60,7 @@ interface EditorStore {
   updateContent(path: string, content: string): void;
   updateNotebook(path: string, notebook: NotebookData): void;
   save(path?: string): Promise<boolean>;
-  saveAll(): Promise<void>;
+  saveAll(): Promise<boolean>;
   reloadFromDisk(path: string, force?: boolean): Promise<void>;
   setReveal(path: string, line: number, column?: number): void;
   clearReveal(): void;
@@ -66,7 +69,7 @@ interface EditorStore {
   setCompilerProblems(path: string, problems: Problem[]): void;
   clearCompilerProblems(): void;
   setCursor(line: number, column: number): void;
-  setSidebarView(view: 'explorer' | 'search' | 'git' | 'debug'): void;
+  setSidebarView(view: EditorStore['sidebarView']): void;
   setSidebarOpen(open: boolean): void;
   toggleSidebar(): void;
   toggleAiPanel(): void;
@@ -152,7 +155,7 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
   cursor: { line: 1, column: 1 },
   sidebarView: 'explorer',
   sidebarOpen: true,
-  aiPanelOpen: true,
+  aiPanelOpen: localStorage.getItem('him.showChat') === 'true',
   bottomOpen: false,
   bottomTab: 'terminal',
   bottomHeight: 250,
@@ -317,7 +320,26 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
   },
   closeSplit: () => set({ splitPath: null, activeGroup: 'primary' }),
   setActiveGroup: (activeGroup) => set({ activeGroup }),
-  closeTab: (path) => {
+  recentlyClosed: [],
+  cycleTab: (direction) => {
+    const { tabs, activeGroup, activePath, splitPath } = get();
+    if (!tabs.length) return;
+    const split = activeGroup === 'split' && splitPath;
+    const index = tabs.findIndex(tab => tab.path === (split || activePath));
+    const next = tabs[(index + direction + tabs.length) % tabs.length];
+    set(split ? { splitPath: next.path } : { activePath: next.path });
+  },
+  reopenClosed: async () => {
+    const { recentlyClosed, tabs } = get();
+    const index = recentlyClosed.findIndex(path => !tabs.some(tab => samePath(tab.path, path)));
+    set({ recentlyClosed: index < 0 ? [] : recentlyClosed.slice(index + 1) });
+    if (index < 0) {
+      toast('info', 'No recently closed files in this workspace.');
+      return;
+    }
+    await get().openFile(recentlyClosed[index]);
+  },
+  closeTab: (path, remember = false) => {
     const closing = get().tabs.find((tab) => samePath(tab.path, path));
     if (closing?.kind === 'notebook') void him.nb.dispose(closing.path).catch(() => undefined);
     if (closing?.kind === 'audio' && closing.audioUrl) URL.revokeObjectURL(closing.audioUrl);
@@ -340,6 +362,9 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
       delete nextCompiler[problemPathKey(path)];
       return {
         tabs,
+        recentlyClosed: remember && closing && closing.kind !== 'diff'
+          ? [closing.path, ...state.recentlyClosed.filter(p => !samePath(p, path))].slice(0, 30)
+          : state.recentlyClosed,
         activePath,
         splitPath,
         activeGroup,
@@ -357,6 +382,7 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
     }
     set((state) => ({
       tabs: [],
+      recentlyClosed: [],
       activePath: null,
       splitPath: null,
       activeGroup: 'primary',
@@ -476,7 +502,8 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
     );
   },
   save: async (path) => {
-    const targetPath = path || get().activePath;
+    const { activeGroup, activePath, splitPath } = get();
+    const targetPath = path || (activeGroup === 'split' && splitPath) || activePath;
     if (!targetPath) return false;
     const tab = get().tabs.find((item) => samePath(item.path, targetPath));
     if (!tab) return false;
@@ -488,12 +515,12 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
         await him.nb.save(tab.notebook);
         set((state) => ({
           tabs: state.tabs.map((item) =>
-            samePath(item.path, tab.path) ? { ...item, dirty: false } : item,
+            item === tab ? { ...item, dirty: false } : item,
           ),
         }));
         useCoreStore.getState().bumpFs();
         void useCoreStore.getState().refreshGit();
-        return true;
+        return !get().tabs.some(item => samePath(item.path, tab.path) && item.dirty);
       } catch (error) {
         toast('error', cleanErrorMessage(error), 'Save failed');
         return false;
@@ -516,7 +543,7 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
       }));
       core.bumpFs();
       void core.refreshGit();
-      return true;
+      return !get().tabs.some(item => samePath(item.path, tab.path) && item.dirty);
     } catch (error) {
       toast('error', cleanErrorMessage(error), 'Save failed');
       return false;
@@ -527,6 +554,7 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
     for (const tab of dirtyTabs) {
       await get().save(tab.path);
     }
+    return !get().tabs.some(tab => tab.dirty);
   },
   reloadFromDisk: async (path, force = false) => {
     const tab = get().tabs.find((item) => samePath(item.path, path));
@@ -610,8 +638,11 @@ export const useEditorStore = create<EditorStore>()((set, get) => ({
   setSidebarView: (sidebarView) => set({ sidebarView, sidebarOpen: true }),
   setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),
   toggleSidebar: () => set((state) => ({ sidebarOpen: !state.sidebarOpen })),
-  toggleAiPanel: () => set((state) => ({ aiPanelOpen: !state.aiPanelOpen })),
-  setAiPanelOpen: (open) => set({ aiPanelOpen: open }),
+  toggleAiPanel: () => get().setAiPanelOpen(!get().aiPanelOpen),
+  setAiPanelOpen: (open) => {
+    set({ aiPanelOpen: open });
+    localStorage.setItem('him.showChat', String(open));
+  },
   setBottomOpen: (bottomOpen) => set({ bottomOpen }),
   setBottomTab: (bottomTab) => set({ bottomTab, bottomOpen: true }),
   setBottomHeight: (bottomHeight) => set({ bottomHeight }),

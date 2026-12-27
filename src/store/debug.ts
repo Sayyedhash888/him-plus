@@ -58,11 +58,21 @@ interface DebugStore {
   initListeners(): void;
 }
 
+// Match by identity, even for repeated names in separate scopes or nested objects.
+function attachChildren(items: DebugVariable[], target: DebugVariable, children: DebugVariable[]): DebugVariable[] {
+  return items.map(item => {
+    if (item === target) return { ...item, children };
+    if (!item.children) return item;
+    return { ...item, children: attachChildren(item.children, target, children) };
+  });
+}
+
 let listenersInitialized = false;
 
 function editorDebugTarget(): { file: string; workspace: string } | null {
   const editor = useEditorStore.getState();
-  const tab = editor.tabs.find((item) => item.path === editor.activePath);
+  const path = editor.activeGroup === 'split' ? editor.splitPath : editor.activePath;
+  const tab = editor.tabs.find((item) => item.path === path);
   const workspace = useCoreStore.getState().workspace;
   if (!tab || !workspace) return null;
   if (tab.kind && tab.kind !== 'text') return null;
@@ -143,8 +153,10 @@ export const useDebugStore = create<DebugStore>()((set, get) => ({
   },
 
   clearBreakpoints: () => {
+    const paths = Object.keys(get().breakpoints);
     set({ breakpoints: {} });
-    for (const path of Object.keys(get().breakpoints)) {
+    if (!['running', 'stopped'].includes(get().status)) return;
+    for (const path of paths) {
       void him.debug
         .request({
           command: 'setBreakpoints',
@@ -176,7 +188,7 @@ export const useDebugStore = create<DebugStore>()((set, get) => ({
         toast('error', result.error || 'Could not start the debugger.', 'Debug failed');
         return;
       }
-      set({ status: 'running' });
+      if (get().status === 'starting') set({ status: 'running' });
       toast('success', 'Debug session started. Use F10 to step once it stops.', 'Debug');
     } catch (error) {
       const message = cleanErrorMessage(error);
@@ -219,7 +231,8 @@ export const useDebugStore = create<DebugStore>()((set, get) => ({
   selectFrame: async (frameId) => {
     const frame = get().frames.find((item) => item.id === frameId);
     if (!frame) return;
-    set({ selectedFrameId: frameId, scopes: [] });
+    const pending: DebugScope[] = [];
+    set({ selectedFrameId: frameId, scopes: pending, currentPath: null, currentLine: null });
     if (frame.path) {
       set({ currentPath: frame.path, currentLine: frame.line });
       revealLocation(frame.path, frame.line, frame.column);
@@ -235,7 +248,11 @@ export const useDebugStore = create<DebugStore>()((set, get) => ({
         expensive: scope.expensive,
         variables: undefined,
       }));
+      if (get().scopes !== pending || get().status !== 'stopped') return;
       set({ scopes });
+      for (const scope of scopes) {
+        if (scope.name === 'Locals' && !scope.expensive) void get().loadScope(scope);
+      }
     } catch (error) {
       toast('error', cleanErrorMessage(error), 'Debug');
     }
@@ -252,7 +269,7 @@ export const useDebugStore = create<DebugStore>()((set, get) => ({
       const variables = (result.variables || []).map((variable) => ({ ...variable }));
       set((state) => ({
         scopes: state.scopes.map((item) =>
-          item.variablesReference === scope.variablesReference ? { ...item, variables } : item,
+          item === scope ? { ...item, variables } : item,
         ),
       }));
     } catch (error) {
@@ -270,14 +287,9 @@ export const useDebugStore = create<DebugStore>()((set, get) => ({
       };
       const children = (result.variables || []).map((item) => ({ ...item }));
       set((state) => ({
-        scopes: state.scopes.map((scope) => ({
-          ...scope,
-          variables: scope.variables?.map((item) =>
-            item === variable || item.name === variable.name
-              ? { ...item, children }
-              : item,
-          ),
-        })),
+        scopes: state.scopes.map(scope => scope.variables
+          ? { ...scope, variables: attachChildren(scope.variables, variable, children) }
+          : scope),
       }));
     } catch (error) {
       toast('error', cleanErrorMessage(error), 'Debug');
@@ -288,7 +300,8 @@ export const useDebugStore = create<DebugStore>()((set, get) => ({
     const payload = (body || {}) as Record<string, unknown>;
     if (event === 'stopped') {
       const threadId = typeof payload.threadId === 'number' ? payload.threadId : 1;
-      set({ status: 'stopped', threadId });
+      const pending: DebugFrame[] = [];
+      set({ status: 'stopped', threadId, frames: pending, scopes: [], selectedFrameId: null, currentPath: null, currentLine: null });
       void (async () => {
         try {
           const result = (await him.debug.request({
@@ -310,16 +323,10 @@ export const useDebugStore = create<DebugStore>()((set, get) => ({
             line: frame.line,
             column: frame.column,
           }));
+          if (get().frames !== pending || get().status !== 'stopped') return;
           set({ frames });
           const top = frames[0];
-          if (top) {
-            set({ selectedFrameId: top.id });
-            if (top.path) {
-              set({ currentPath: top.path, currentLine: top.line });
-              revealLocation(top.path, top.line, top.column);
-            }
-            await get().selectFrame(top.id);
-          }
+          if (top) await get().selectFrame(top.id);
         } catch (error) {
           toast('error', cleanErrorMessage(error), 'Debug');
         }
@@ -327,7 +334,7 @@ export const useDebugStore = create<DebugStore>()((set, get) => ({
       return;
     }
     if (event === 'continued') {
-      set({ status: 'running', frames: [], scopes: [], currentPath: null, currentLine: null });
+      set({ status: 'running', selectedFrameId: null, frames: [], scopes: [], currentPath: null, currentLine: null });
       return;
     }
     if (event === 'output') {
@@ -340,7 +347,7 @@ export const useDebugStore = create<DebugStore>()((set, get) => ({
       return;
     }
     if (event === 'terminated' || event === 'exited') {
-      set({ status: 'stopped' });
+      set({ status: 'idle', threadId: null, selectedFrameId: null, frames: [], scopes: [], currentPath: null, currentLine: null });
       return;
     }
   },

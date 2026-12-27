@@ -58,7 +58,7 @@ export function StatusBar() {
       : 0;
 
   return (
-    <footer className="z-40 flex h-[26px] shrink-0 select-none items-center border-t border-line bg-ink-950 text-[10px] text-mist-faint">
+    <footer className="z-40 flex h-[30px] shrink-0 select-none items-center border-t border-line bg-ink-950 text-[12px] text-mist-dim">
       <button
         onClick={() => {
           if (!disableAgentMode) setMode(mode === 'agent' ? 'ide' : 'agent');
@@ -78,24 +78,24 @@ export function StatusBar() {
           )}
         />
         <span className="font-medium uppercase tracking-[0.1em] text-mist-dim">
-          {mode === 'agent' ? 'Agent' : 'IDE'}
+          {mode === 'agent' ? 'AI Agents' : 'Editor'}
         </span>
       </button>
       <div className="h-3 w-px bg-line" />
       <div
-        className="flex h-full max-w-[220px] items-center gap-1.5 px-2.5"
+        className="flex h-full min-w-0 max-w-[240px] items-center gap-1.5 px-2.5"
         title={git?.isRepo ? `Git branch: ${git.branch}` : 'Not a git repository'}
       >
         <GitBranch size={10} className="shrink-0 text-mist-ghost" />
-        <span className="truncate font-mono text-[9.5px] text-mist-faint">
+        <span className="truncate font-mono text-[11px] text-mist-faint">
           {workspaceName === 'No workspace'
             ? 'no folder'
             : git?.isRepo
               ? git.branch || 'detached'
-              : 'no repo'}
+              : workspaceName}
         </span>
         {git?.isRepo && git.files.length > 0 && (
-          <span className="font-mono text-[9px] text-sand">{git.files.length}∆</span>
+          <span className="shrink-0 whitespace-nowrap font-mono text-[11px] text-sand">{git.files.length} changed</span>
         )}
       </div>
       {mode === 'agent' && activeSession && (
@@ -111,7 +111,7 @@ export function StatusBar() {
                 activeSession.status === 'completed' && 'text-mint',
               )}
             />
-            <span className="text-mist-faint">
+            <span className="max-w-[180px] truncate text-mist-faint">
               {activeSession.title} · {activeSession.status}
             </span>
           </div>
@@ -147,19 +147,19 @@ export function StatusBar() {
         </div>
       )}
       {mode === 'ide' && tab && (
-        <div className="hidden h-full items-center px-2 font-mono text-[9.5px] md:flex">
+        <div className="hidden h-full items-center px-2 font-mono text-[11px] md:flex">
           Ln {cursor.line}, Col {cursor.column}
         </div>
       )}
-      {mode === 'ide' && (
+      {mode === 'ide' && tab && (
         <>
-          <div className="hidden h-full items-center px-2 text-[9.5px] md:flex">Spaces: 2</div>
-          <div className="hidden h-full items-center px-2 text-[9.5px] lg:flex">UTF-8</div>
+          <div className="hidden h-full items-center px-2 text-[11px] md:flex">Spaces: 2</div>
+          <div className="hidden h-full items-center px-2 text-[11px] lg:flex">UTF-8</div>
         </>
       )}
-      <LspStatusChip />
-      <McpPanel />
-      {activeSession?.backend === 'acp' ? (
+      {mode === 'ide' && tab && <LspStatusChip />}
+      {!disableAgentMode && <McpPanel />}
+      {!disableAgentMode && (activeSession?.backend === 'acp' ? (
         <div className="flex h-full items-center border-l border-line px-1">
           <AcpModelMenu session={activeSession} compact />
         </div>
@@ -167,9 +167,9 @@ export function StatusBar() {
         <div className="flex h-full items-center border-l border-line px-0.5">
           <ModelMenu variant="status" />
         </div>
-      )}
-      <div
-        className="flex h-full items-center gap-1 border-l border-line px-2 font-mono text-[9.5px]"
+      ))}
+      {activeSession && <div
+        className="flex h-full items-center gap-1 border-l border-line px-2 font-mono text-[11px]"
         title={
           activeSession
             ? `Input ${activeSession.tokens.input.toLocaleString()} · Output ${activeSession.tokens.output.toLocaleString()}${activeSession.tokens.estimated ? ' · estimated' : ''}`
@@ -186,11 +186,11 @@ export function StatusBar() {
             <span className="text-mint/80">{cost}</span>
           </>
         )}
-      </div>
+      </div>}
       {contextPercent > 0 && (
         <div
           className={cn(
-            'hidden h-full items-center gap-1 border-l border-line px-2 font-mono text-[9.5px] sm:flex',
+            'hidden h-full items-center gap-1 border-l border-line px-2 font-mono text-[11px] sm:flex',
             contextPercent >= 85
               ? 'text-coral-soft'
               : contextPercent >= 70

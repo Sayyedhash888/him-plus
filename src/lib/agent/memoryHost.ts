@@ -101,7 +101,7 @@ export class InMemoryAgentHost implements AgentHost {
   getWorkspaceContext(workspaceRoot: string): WorkspaceContext {
     // Tabs and the active file only describe the workspace they came from.
     if (this.workspace.root && this.workspace.root !== workspaceRoot) {
-      return { ...this.workspace, root: workspaceRoot, openTabs: [], activeFile: null };
+      return { ...this.workspace, root: workspaceRoot, files: [], branch: null, openTabs: [], activeFile: null };
     }
     return this.workspace;
   }

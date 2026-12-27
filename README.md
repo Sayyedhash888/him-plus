@@ -4,7 +4,7 @@
 
 [Privacy](PRIVACY.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [License](LICENSE) · [Build workflow](.github/workflows/build.yml)
 
-> **Status: early preview (v0.1.0).** Builds are unsigned and Windows-only for now.
+> **Status: early preview (v0.3.5).** Builds are unsigned and Windows-only for now.
 > Features, configuration formats, and ACP/notebook behaviour may change before 1.0.
 > See [Known limitations](#known-limitations).
 
@@ -264,6 +264,38 @@ made by the generated pandas cells.
   Everforest, Kanagawa, Monokai, GitHub Dark/Light, One Dark, Ayu Dark,
   Material Ocean, Neon Grid, Amber CRT, Glacier) — and optional keyboard sounds.
 
+### Local snippet packs
+
+Open **Packs** in the IDE rail with `Ctrl+Shift+X`. In a Python file, type
+`hmain` or `htest` and press `Ctrl+Space`. JavaScript and TypeScript files
+support `hlog` and `hasync`. Select the suggestion and use Tab to move
+between placeholders.
+
+Import a strict JSON or `.code-snippets` file with named entries like this one.
+
+```json
+{
+  "Print a value": {
+    "scope": "python",
+    "prefix": "pval",
+    "body": "print($1)$0"
+  }
+}
+```
+
+The prefix can be an array of aliases and the body can be an array of lines.
+Omitting the scope makes the snippet available in all languages. Expand an
+entry to preview it before enabling the pack. Packs stay local across projects.
+The importer accepts up to 128 KiB and 250 prefixes per file. It does not
+install VSIX packages or run extension scripts.
+
+### Inspect a paused program
+
+Select a frame under **Call stack**. Expand variables to inspect nested values.
+Enter an expression under **Evaluate in selected frame** and press Enter.
+The adapter runs the expression in the paused process, so calls can modify
+program state. Support depends on the selected adapter.
+
 ### Keyboard shortcuts
 
 | Action | Shortcut |
@@ -274,6 +306,10 @@ made by the generated pandas cells.
 | Toggle terminal/problems drawer | `Ctrl+J` |
 | Settings | `Ctrl+,` |
 | Save file | `Ctrl+S` |
+| Save all | `Ctrl+Shift+S` |
+| Next / previous tab | `Ctrl+Tab` / `Ctrl+Shift+Tab` |
+| Close / reopen tab | `Ctrl+W` / `Ctrl+Shift+T` |
+| Local snippet packs | `Ctrl+Shift+X` |
 | Cycle agent permission preset | `Shift+Tab` |
 | Start / continue debugging | `F5` |
 | Toggle breakpoint | `F9` |

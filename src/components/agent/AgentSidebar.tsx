@@ -108,12 +108,12 @@ export function AgentSidebar({ width = 272 }: { width?: number }) {
       <div className="flex h-11 shrink-0 items-center justify-between border-b border-line px-3">
         <div className="flex items-center gap-2">
           <SectionLabel>Agents</SectionLabel>
-          <span className="rounded border border-line bg-ink-850 px-1.5 py-px font-mono text-[8.5px] text-mist-ghost">
+          <span className="rounded border border-line bg-ink-850 px-1.5 py-px font-mono text-[11px] text-mist-ghost">
             {sessions.length}
           </span>
         </div>
         {sessions.some((session) => session.status === 'waiting') && (
-          <span className="flex items-center gap-1 text-[8.5px] text-sand">
+          <span className="flex items-center gap-1 text-[11px] text-sand">
             <StatusDot tone="sand" />
             approval
           </span>
@@ -126,7 +126,7 @@ export function AgentSidebar({ width = 272 }: { width?: number }) {
             data-testid="new-agent"
             onClick={() => void spawn({})}
             disabled={Boolean(creating) || !workspace}
-            className="flex flex-1 items-center justify-center gap-1.5 text-[10.5px] font-medium text-mist transition-colors hover:bg-ink-700 disabled:opacity-40"
+            className="flex flex-1 items-center justify-center gap-1.5 text-[12px] font-medium text-mist transition-colors hover:bg-ink-700 disabled:opacity-40"
           >
             {creating ? <Spinner size={11} /> : <Plus size={12} className="text-accent" />}
             New agent
@@ -157,10 +157,10 @@ export function AgentSidebar({ width = 272 }: { width?: number }) {
               >
                 <FolderGit2 size={13} className="mt-0.5 shrink-0 text-accent" />
                 <span>
-                  <span className="block text-[10.5px] font-medium text-mist-bright">
+                  <span className="block text-[12px] font-medium text-mist-bright">
                     Shared workspace
                   </span>
-                  <span className="mt-0.5 block text-[9px] leading-relaxed text-mist-faint">
+                  <span className="mt-0.5 block text-[11px] leading-relaxed text-mist-faint">
                     Edits land in the open folder. Best for a single active agent.
                   </span>
                 </span>
@@ -172,10 +172,10 @@ export function AgentSidebar({ width = 272 }: { width?: number }) {
               >
                 <GitFork size={13} className="mt-0.5 shrink-0 text-mint" />
                 <span>
-                  <span className="block text-[10.5px] font-medium text-mist-bright">
+                  <span className="block text-[12px] font-medium text-mist-bright">
                     Isolated git worktree
                   </span>
-                  <span className="mt-0.5 block text-[9px] leading-relaxed text-mist-faint">
+                  <span className="mt-0.5 block text-[11px] leading-relaxed text-mist-faint">
                     {git?.isRepo
                       ? 'Fresh branch from HEAD in a separate folder.'
                       : 'Requires a git repository with at least one commit.'}
@@ -187,7 +187,7 @@ export function AgentSidebar({ width = 272 }: { width?: number }) {
                   <div className="mx-2 my-1 h-px bg-line" />
                   {acpProfiles.length > 0 && (
                     <>
-                      <div className="px-2 pb-1 pt-0.5 text-[8px] font-semibold uppercase tracking-[0.14em] text-mist-ghost">
+                      <div className="px-2 pb-1 pt-0.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-mist-ghost">
                         ACP agents
                       </div>
                       <div className="thin-scrollbar max-h-[190px] overflow-y-auto">
@@ -200,10 +200,10 @@ export function AgentSidebar({ width = 272 }: { width?: number }) {
                           >
                             <Plug size={12} className="mt-0.5 shrink-0 text-accent" />
                             <span className="min-w-0">
-                              <span className="block truncate text-[10px] font-medium text-mist-bright">
+                              <span className="block truncate text-[12px] font-medium text-mist-bright">
                                 {profile.name}
                               </span>
-                              <span className="mt-0.5 block truncate font-mono text-[8px] text-mist-ghost">
+                              <span className="mt-0.5 block truncate font-mono text-[11px] text-mist-ghost">
                                 {profile.command} {profile.args.join(' ')}
                               </span>
                             </span>
@@ -214,7 +214,7 @@ export function AgentSidebar({ width = 272 }: { width?: number }) {
                   )}
                   {cliProfiles.length > 0 && (
                     <>
-                      <div className="mt-1 px-2 pb-1 pt-0.5 text-[8px] font-semibold uppercase tracking-[0.14em] text-mist-ghost">
+                      <div className="mt-1 px-2 pb-1 pt-0.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-mist-ghost">
                         CLI agents
                       </div>
                       <div className="thin-scrollbar max-h-[190px] overflow-y-auto">
@@ -227,10 +227,10 @@ export function AgentSidebar({ width = 272 }: { width?: number }) {
                           >
                             <TerminalSquare size={12} className="mt-0.5 shrink-0 text-sand" />
                             <span className="min-w-0">
-                              <span className="block truncate text-[10px] font-medium text-mist-bright">
+                              <span className="block truncate text-[12px] font-medium text-mist-bright">
                                 {profile.name}
                               </span>
-                              <span className="mt-0.5 block truncate font-mono text-[8px] text-mist-ghost">
+                              <span className="mt-0.5 block truncate font-mono text-[11px] text-mist-ghost">
                                 {profile.command} {profile.args.join(' ')}
                               </span>
                             </span>
@@ -245,7 +245,7 @@ export function AgentSidebar({ width = 272 }: { width?: number }) {
           </>
         )}
         {runningShared > 1 && (
-          <div className="mt-1.5 flex items-start gap-1.5 rounded border border-sand/20 bg-sand/[0.035] px-2 py-1.5 text-[8.5px] leading-relaxed text-sand-soft">
+          <div className="mt-1.5 flex items-start gap-1.5 rounded border border-sand/20 bg-sand/[0.035] px-2 py-1.5 text-[11px] leading-relaxed text-sand-soft">
             <AlertTriangle size={9} className="mt-0.5 shrink-0" />
             {runningShared} agents share this workspace. Use worktrees for hard isolation.
           </div>
@@ -255,9 +255,9 @@ export function AgentSidebar({ width = 272 }: { width?: number }) {
       <div className="thin-scrollbar min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
         {sessions.length === 0 && (
           <div className="px-3 py-6">
-            <div className="text-[10.5px] font-medium text-mist">No agents yet</div>
-            <p className="mt-1 text-[9.5px] leading-relaxed text-mist-faint">
-              Spawn a focused agent for the current workspace. Running agents stream in parallel.
+            <div className="text-[12px] font-medium text-mist">No chats yet</div>
+            <p className="mt-1 text-[11px] leading-relaxed text-mist-faint">
+              Start a chat to ask about your project. Your conversations will appear here.
             </p>
           </div>
         )}
@@ -293,20 +293,20 @@ export function AgentSidebar({ width = 272 }: { width?: number }) {
               )}
               <div className="flex items-center gap-1.5">
                 <StatusDot tone={tone.dot} pulse={tone.pulse} />
-                <span className="min-w-0 flex-1 truncate text-[10.5px] font-medium text-mist-bright">
+                <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-mist-bright">
                   {session.title}
                 </span>
                 {session.backend === 'acp' && (
-                  <span className="shrink-0 rounded border border-accent/20 bg-accent/[0.05] px-1 py-px font-mono text-[8px] uppercase tracking-wide text-accent-soft">
+                  <span className="shrink-0 rounded border border-accent/20 bg-accent/[0.05] px-1 py-px font-mono text-[11px] uppercase tracking-wide text-accent-soft">
                     ACP
                   </span>
                 )}
                 {session.backend === 'cli' && (
-                  <span className="shrink-0 rounded border border-sand/20 bg-sand/[0.05] px-1 py-px font-mono text-[8px] uppercase tracking-wide text-sand-soft">
+                  <span className="shrink-0 rounded border border-sand/20 bg-sand/[0.05] px-1 py-px font-mono text-[11px] uppercase tracking-wide text-sand-soft">
                     CLI
                   </span>
                 )}
-                <span className="shrink-0 font-mono text-[8px] text-mist-ghost group-hover:invisible">
+                <span className="shrink-0 font-mono text-[11px] text-mist-ghost group-hover:invisible">
                   {timeAgo(session.updatedAt)}
                 </span>
                 <div className="absolute right-1.5 top-1.5 flex items-center gap-0.5 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
@@ -337,7 +337,7 @@ export function AgentSidebar({ width = 272 }: { width?: number }) {
                   </button>
                 </div>
               </div>
-              <div className="mt-1 flex items-center gap-1 pl-3 text-[8.5px]">
+              <div className="mt-1 flex items-center gap-1 pl-3 text-[11px]">
                 {StatusIcon ? (
                   <StatusIcon
                     size={8}
@@ -380,7 +380,7 @@ export function AgentSidebar({ width = 272 }: { width?: number }) {
                     <span className="max-w-[92px] truncate font-mono">
                       {session.worktree.branch.replace(/^him\//, '')}
                     </span>
-                    <span className="rounded border border-mint/20 px-0.5 text-[8px] uppercase tracking-wide">
+                    <span className="rounded border border-mint/20 px-0.5 text-[11px] uppercase tracking-wide">
                       wt
                     </span>
                   </span>
@@ -392,7 +392,7 @@ export function AgentSidebar({ width = 272 }: { width?: number }) {
                 ) : (
                   <span className="text-mist-ghost">shared</span>
                 )}
-                <span className="ml-auto shrink-0 font-mono text-[8px] text-mist-ghost">
+                <span className="ml-auto shrink-0 font-mono text-[11px] text-mist-ghost">
                   {session.tokens.estimated ? '~' : ''}
                   {formatTokens(tokens)} tok{cost ? ` · ${cost}` : ''}
                 </span>
@@ -405,7 +405,7 @@ export function AgentSidebar({ width = 272 }: { width?: number }) {
       <div className="shrink-0 border-t border-line p-2">
         <button
           onClick={() => setSettingsOpen(true)}
-          className="flex w-full items-center gap-2 rounded px-1.5 py-1.5 text-left text-[9.5px] text-mist-faint transition-colors hover:bg-ink-800 hover:text-mist"
+          className="flex w-full items-center gap-2 rounded px-1.5 py-1.5 text-left text-[11px] text-mist-faint transition-colors hover:bg-ink-800 hover:text-mist"
         >
           <Cpu size={11} className="text-mist-ghost" />
           <span className="flex-1">
@@ -419,7 +419,7 @@ export function AgentSidebar({ width = 272 }: { width?: number }) {
         </button>
         <button
           onClick={() => void openWorkspace()}
-          className="flex w-full items-center gap-2 rounded px-1.5 py-1.5 text-left text-[9.5px] text-mist-faint transition-colors hover:bg-ink-800 hover:text-mist"
+          className="flex w-full items-center gap-2 rounded px-1.5 py-1.5 text-left text-[11px] text-mist-faint transition-colors hover:bg-ink-800 hover:text-mist"
           title={workspace || 'Open a workspace'}
         >
           <FolderGit2 size={11} className="text-mist-ghost" />

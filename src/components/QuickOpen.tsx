@@ -1,3 +1,4 @@
+import { fuzzyScore, parseLocation, createFileSearch } from '../lib/quickOpen';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CornerDownLeft, FileText, Search, TerminalSquare } from 'lucide-react';
 import { FileTypeIcon } from './FileIcon';
@@ -8,7 +9,7 @@ import { useEditorStore } from '../store/editor';
 import { useConfigStore } from '../store/config';
 import { useSessionStore } from '../store/sessions';
 import { compactAgent } from '../lib/agent/runtime';
-import { createAgent, openWorkspace, switchMode, toggleMode } from '../lib/actions';
+import { createAgent, newProjectFile, openWorkspace, switchMode, toggleMode } from '../lib/actions';
 import { THEMES } from '../lib/themes';
 
 interface PaletteCommand {
@@ -17,24 +18,6 @@ interface PaletteCommand {
   detail?: string;
   shortcut?: string;
   run(): void;
-}
-
-function fuzzyScore(candidate: string, query: string): number {
-  if (!query) return 1;
-  const lower = candidate.toLowerCase();
-  const needle = query.toLowerCase();
-  const direct = lower.indexOf(needle);
-  if (direct === 0) return 1000 - candidate.length;
-  if (direct > 0) return 600 - direct - candidate.length / 10;
-  let index = 0;
-  let score = 0;
-  for (const char of needle) {
-    const found = lower.indexOf(char, index);
-    if (found === -1) return 0;
-    score += found === index ? 4 : 1;
-    index = found + 1;
-  }
-  return score;
 }
 
 export function QuickOpen() {
@@ -94,10 +77,54 @@ export function QuickOpen() {
         run: () => void openWorkspace(),
       },
       {
+        id: 'file:new',
+        label: 'File: New File',
+        shortcut: 'Ctrl+N',
+        run: () => void newProjectFile(),
+      },
+      {
+        id: 'help:start',
+        label: 'Help: Getting Started and Shortcuts',
+        shortcut: 'F1',
+        run: () => useCoreStore.getState().setHelpOpen(true),
+      },
+      {
         id: 'file:save',
         label: 'File: Save Active File',
         shortcut: 'Ctrl+S',
         run: () => void useEditorStore.getState().save(),
+      },
+      {
+        id: 'file:save-all',
+        label: 'File: Save All',
+        shortcut: 'Ctrl+Shift+S',
+        run: () => void useEditorStore.getState().saveAll(),
+      },
+      {
+        id: 'file:reopen',
+        label: 'File: Reopen Closed Tab',
+        shortcut: 'Ctrl+Shift+T',
+        run: () => { switchMode('ide'); void useEditorStore.getState().reopenClosed(); },
+      },
+      {
+        id: 'file:close',
+        label: 'File: Close Active Tab',
+        shortcut: 'Ctrl+W',
+        run: () => { switchMode('ide'); window.dispatchEvent(new Event('him:close-tab')); },
+      },
+      ...([1, -1] as const).map(direction => ({
+        id: direction === 1 ? 'file:next' : 'file:previous',
+        label: direction === 1 ? 'File: Next Tab' : 'File: Previous Tab',
+        shortcut: direction === 1 ? 'Ctrl+Tab' : 'Ctrl+Shift+Tab',
+        run: () => { switchMode('ide'); useEditorStore.getState().cycleTab(direction); },
+      })),
+      {
+        id: 'view:problems',
+        label: 'View: Show Problems and Errors',
+        run: () => {
+          switchMode('ide');
+          useEditorStore.getState().setBottomTab('problems');
+        },
       },
       {
         id: 'settings:open',
@@ -108,12 +135,11 @@ export function QuickOpen() {
       {
         id: 'view:terminal',
         label: 'View: Toggle Bottom Panel / Terminal',
-        shortcut: 'Ctrl+J',
         run: () => {
           switchMode('ide');
           const ed = useEditorStore.getState();
-          ed.setBottomTab('terminal');
-          ed.setBottomOpen(!ed.bottomOpen);
+          if (ed.bottomOpen && ed.bottomTab === 'terminal') ed.setBottomOpen(false);
+          else ed.setBottomTab('terminal');
         },
       },
       {
@@ -149,6 +175,15 @@ export function QuickOpen() {
         },
       },
       {
+        id: 'view:extensions',
+        label: 'Extensions: Manage Snippet Packs',
+        shortcut: 'Ctrl+Shift+X',
+        run: () => {
+          switchMode('ide');
+          useEditorStore.getState().setSidebarView('extensions');
+        },
+      },
+      {
         id: 'view:debug',
         label: 'View: Show Debugger',
         run: () => {
@@ -175,16 +210,14 @@ export function QuickOpen() {
     return list;
   }, [disableAgentMode]);
 
-  const fileResults = useMemo(() => {
-    if (isCommandMode) return [];
-    const trimmed = query.trim();
-    const scored = files
-      .map((file) => ({ file, score: fuzzyScore(file, trimmed) }))
-      .filter((item) => item.score > 0)
-      .sort((a, b) => b.score - a.score || a.file.length - b.file.length)
-      .slice(0, 14);
-    return scored.map((item) => item.file);
-  }, [files, query, isCommandMode]);
+  const location = parseLocation(query);
+  const searchFiles = useMemo(() => createFileSearch(files), [files]);
+  const matches = useMemo(
+    () => open && workspace && !isCommandMode ? searchFiles(location.text) : [],
+    [searchFiles, location.text, open, workspace, isCommandMode],
+  );
+  const [limit, setLimit] = useState(50);
+  const fileResults = matches.slice(0, limit);
 
   const commandResults = useMemo(() => {
     if (!isCommandMode) return [];
@@ -193,7 +226,6 @@ export function QuickOpen() {
       .map((cmd) => ({ cmd, score: fuzzyScore(cmd.label, needle) }))
       .filter((item) => item.score > 0)
       .sort((a, b) => b.score - a.score)
-      .slice(0, 16)
       .map((item) => item.cmd);
   }, [commands, query, isCommandMode]);
 
@@ -201,7 +233,8 @@ export function QuickOpen() {
 
   useEffect(() => {
     setIndex(0);
-  }, [query]);
+    setLimit(50);
+  }, [query, open]);
 
   useEffect(() => {
     if (!open || !listRef.current) return;
@@ -211,12 +244,12 @@ export function QuickOpen() {
 
   if (!open) return null;
 
-  const chooseFile = (relative: string) => {
+  const chooseFile = (relative: string, side = false) => {
     if (!workspace) return;
     setQuickOpen(false);
     switchMode('ide');
     const absolute = `${workspace.replace(/[\\/]+$/, '')}/${relative}`;
-    void useEditorStore.getState().openFile(absolute);
+    void useEditorStore.getState().openFile(absolute, { line: location.line, column: location.column, side });
   };
 
   const runCommand = (cmd: PaletteCommand) => {
@@ -226,6 +259,9 @@ export function QuickOpen() {
 
   return (
     <div
+      onKeyDown={event => {
+        if (event.key === 'Escape') setQuickOpen(false);
+      }}
       className="fixed inset-0 z-[120] flex items-start justify-center scrim pt-[12vh] backdrop-blur-[2px]"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) setQuickOpen(false);
@@ -240,11 +276,22 @@ export function QuickOpen() {
           )}
           <input
             ref={inputRef}
+            aria-label={isCommandMode ? 'Search commands' : 'Search files'}
+            role="combobox"
+            aria-expanded="true"
+            aria-controls="quick-results"
+            aria-activedescendant={index < resultCount ? 'quick-option-' + index : undefined}
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) return;
               if (event.key === 'ArrowDown') {
                 event.preventDefault();
+                if (!isCommandMode && index === resultCount - 1 && matches.length > limit) {
+                  setLimit(limit + 50);
+                  setIndex(index + 1);
+                  return;
+                }
                 setIndex((value) => (resultCount ? (value + 1) % resultCount : 0));
               } else if (event.key === 'ArrowUp') {
                 event.preventDefault();
@@ -254,7 +301,7 @@ export function QuickOpen() {
               } else if (event.key === 'Enter') {
                 event.preventDefault();
                 if (isCommandMode && commandResults[index]) runCommand(commandResults[index]);
-                else if (!isCommandMode && fileResults[index]) chooseFile(fileResults[index]);
+                else if (!isCommandMode && fileResults[index]) chooseFile(fileResults[index], event.ctrlKey || event.metaKey);
               } else if (event.key === 'Escape') {
                 event.preventDefault();
                 setQuickOpen(false);
@@ -264,16 +311,38 @@ export function QuickOpen() {
               isCommandMode
                 ? 'Type a command…'
                 : workspace
-                  ? 'Search files by name… (type > for commands)'
-                  : 'Open a workspace to search files (or type > for commands)'
+                  ? 'Find a file or jump to file:line:column'
+                  : 'Open a folder to search its files'
             }
             spellCheck={false}
             className="h-full min-w-0 flex-1 border-0 bg-transparent font-mono text-[12px] text-mist-bright outline-none placeholder:text-mist-ghost"
           />
+          <button
+            type="button"
+            className="rounded border border-line px-2 py-1 text-[11px] text-mist hover:bg-ink-750 hover:text-mist-bright"
+            onClick={() => {
+              setQuery(isCommandMode ? query.trimStart().slice(1).trimStart() : '>' + query);
+              inputRef.current?.focus();
+            }}
+          >
+            {isCommandMode ? 'Search files' : 'Search commands'}
+          </button>
           <Kbd>Esc</Kbd>
         </div>
-        <div ref={listRef} className="thin-scrollbar max-h-[46vh] overflow-y-auto p-1.5">
-          {resultCount === 0 && (
+        {!isCommandMode && !workspace && (
+          <button className="m-3 rounded px-2 py-1 text-xs text-accent hover:bg-ink-750"
+            onClick={() => { setQuickOpen(false); void openWorkspace(); }}>
+            Open workspace folder…
+          </button>
+        )}
+        <div id="quick-results" role="listbox" aria-label={isCommandMode ? 'Commands' : 'Files'}
+          onScroll={event => {
+            const list = event.currentTarget;
+            if (!isCommandMode && limit < matches.length && list.scrollHeight - list.scrollTop - list.clientHeight < 80)
+              setLimit(limit + 50);
+          }}
+          ref={listRef} className="thin-scrollbar max-h-[46vh] overflow-y-auto p-1.5">
+          {resultCount === 0 && (isCommandMode || workspace) && (
             <div className="px-3 py-4 text-center text-[10px] text-mist-ghost">
               {isCommandMode
                 ? 'No matching commands.'
@@ -288,22 +357,26 @@ export function QuickOpen() {
                 return (
                   <button
                     key={cmd.id}
+                    role="option"
+                    aria-selected={active}
+                    id={'quick-option-' + position}
+                    tabIndex={-1}
                     data-index={position}
-                    onMouseEnter={() => setIndex(position)}
+                    onMouseMove={() => setIndex(position)}
                     onMouseDown={(event) => event.preventDefault()}
                     onClick={() => runCommand(cmd)}
                     className={cn(
                       'flex w-full items-center gap-2 rounded px-2 py-1.5 text-left',
-                      active ? 'bg-ink-750' : 'hover:bg-ink-750/60',
+                      active ? 'bg-ink-750 ring-1 ring-inset ring-accent/40' : 'hover:bg-ink-750/60',
                     )}
                   >
                     <TerminalSquare size={11} className="shrink-0 text-accent" />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-mono text-[10.5px] text-mist-bright">
+                      <span className="block truncate font-mono text-[12px] text-mist-bright">
                         {cmd.label}
                       </span>
                       {cmd.detail && (
-                        <span className="block truncate font-mono text-[8.5px] text-mist-ghost">
+                        <span className="block truncate font-mono text-[10px] text-mist-faint">
                           {cmd.detail}
                         </span>
                       )}
@@ -313,27 +386,31 @@ export function QuickOpen() {
                 );
               })
             : fileResults.map((file, position) => {
-                const parts = file.split('/');
+                const parts = file.replaceAll('\\', '/').split('/');
                 const name = parts.pop() || file;
                 const active = position === index;
                 return (
                   <button
                     key={file}
+                    role="option"
+                    aria-selected={active}
+                    id={'quick-option-' + position}
+                    tabIndex={-1}
                     data-index={position}
-                    onMouseEnter={() => setIndex(position)}
+                    onMouseMove={() => setIndex(position)}
                     onMouseDown={(event) => event.preventDefault()}
-                    onClick={() => chooseFile(file)}
+                    onClick={(event) => chooseFile(file, event.ctrlKey || event.metaKey)}
                     className={cn(
                       'flex w-full items-center gap-2 rounded px-2 py-1.5 text-left',
-                      active ? 'bg-ink-750' : 'hover:bg-ink-750/60',
+                      active ? 'bg-ink-750 ring-1 ring-inset ring-accent/40' : 'hover:bg-ink-750/60',
                     )}
                   >
                     <FileTypeIcon name={file} size={11} />
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate font-mono text-[10.5px] text-mist-bright">
+                      <span className="block truncate font-mono text-[12px] text-mist-bright">
                         {name}
                       </span>
-                      <span className="block truncate font-mono text-[8.5px] text-mist-ghost">
+                      <span className="block truncate font-mono text-[10px] text-mist-faint">
                         {parts.join('/') || './'}
                       </span>
                     </span>
@@ -342,12 +419,13 @@ export function QuickOpen() {
                 );
               })}
         </div>
-        <div className="flex items-center gap-3 border-t border-line px-3 py-1.5 font-mono text-[8px] text-mist-ghost">
+        <div className="flex items-center gap-3 border-t border-line px-3 py-1.5 font-mono text-[10px] text-mist-faint">
           <span>↑↓ navigate</span>
           <span>Enter {isCommandMode ? 'run' : 'open'}</span>
-          <span>{isCommandMode ? 'Ctrl+P files' : '> commands'}</span>
+          {!isCommandMode && <span>Ctrl+Enter open beside</span>}
+          {location.line && !isCommandMode && <span className="text-accent">Ln {location.line}, Col {location.column}</span>}
           <span className="ml-auto flex items-center gap-1">
-            <FileText size={8} /> {isCommandMode ? `${commands.length} commands` : `${files.length} files`}
+            <FileText size={8} /> {isCommandMode ? `${commandResults.length} commands` : `${matches.length} files`}
           </span>
         </div>
       </div>

@@ -209,9 +209,11 @@ test('getWorkspaceContext withholds editor state for an unrelated workspace', ()
   assert.deepEqual(other.openTabs, []);
   assert.equal(other.activeFile, null);
   assert.equal(other.root, 'D:/projects/other');
-  // The file map and platform are not workspace-specific UI state, so they remain.
-  assert.deepEqual(other.files, ['a.ts']);
-  assert.equal(other.branch, 'main');
+  // Avoid suggesting paths or branches from an unrelated project.
+  assert.deepEqual(other.files, []);
+  assert.equal(other.branch, null);
+  assert.deepEqual(mine.files, ['a.ts']);
+  assert.equal(mine.branch, 'main');
 });
 
 test('getWorkspaceContext passes everything through when no root is set', () => {

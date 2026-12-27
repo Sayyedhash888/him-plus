@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Editor from '@monaco-editor/react';
 import { DiffEditor } from '@monaco-editor/react';
 import {
+  CircleHelp, FilePlus2, Search, ListFilter, Save,
   ChevronDown,
   ChevronRight,
   Columns2,
@@ -40,7 +41,7 @@ import { ImageViewer } from './ImageViewer';
 import { MarkdownPreview } from './MarkdownPreview';
 import { PdfViewer } from './PdfViewer';
 import { NotebookView } from '../notebook/NotebookView';
-import { openWorkspace } from '../../lib/actions';
+import { newProjectFile, openWorkspace } from '../../lib/actions';
 import { breakpointKey, useDebugStore } from '../../store/debug';
 import { useAppTheme } from '../../lib/useTheme';
 import { monacoThemeName } from '../../lib/themes';
@@ -91,8 +92,7 @@ export function EditorArea({ active }: { active: boolean }) {
   const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const tabBarRef = useRef<HTMLDivElement>(null);
-  const cursorDisposable = useRef<Monaco.IDisposable | null>(null);
-  const cursorRafRef = useRef<number | null>(null);
+
   const lastEmittedContentRef = useRef<string | null>(null);
   const activeTabPathRef = useRef<string | null>(null);
   const splitTabPathRef = useRef<string | null>(null);
@@ -223,19 +223,47 @@ export function EditorArea({ active }: { active: boolean }) {
     } else {
       registerActiveEditor(editorRef.current, activeTab.path);
     }
-    setCursor(1, 1);
-  }, [activeTab?.path, setCursor]);
+  }, [activeTab?.path]);
+
+  const splitEditorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
+  const [mountVersion, setMountVersion] = useState(0);
+  useEffect(() => {
+    const editor = activeGroup === 'split' ? splitEditorRef.current : editorRef.current;
+    if (!editor) {
+      setCursor(1, 1);
+      return;
+    }
+    let frame = 0;
+    const sync = () => {
+      const position = editor.getPosition();
+      if (position) setCursor(position.lineNumber, position.column);
+    };
+    sync();
+    const subscription = editor.onDidChangeCursorPosition(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(sync);
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      subscription.dispose();
+    };
+  }, [activeGroup, activeTab?.path, splitTab?.path, mountVersion, setCursor]);
 
   useEffect(() => {
-    if (!reveal || !editorRef.current || !activeTab) return;
-    if (reveal.path.replaceAll('\\', '/').toLowerCase() !== activeTab.path.replaceAll('\\', '/').toLowerCase()) return;
-    const editor = editorRef.current;
-    const position = { lineNumber: reveal.line, column: reveal.column };
+    if (!reveal) return;
+    const matches = (path?: string) =>
+      path && reveal.path.replaceAll('\\', '/').toLowerCase() === path.replaceAll('\\', '/').toLowerCase();
+    const useSplit = matches(splitTab?.path) && (activeGroup === 'split' || !matches(activeTab?.path));
+    if (!useSplit && !matches(activeTab?.path)) return;
+    const editor = useSplit ? splitEditorRef.current : editorRef.current;
+    const model = editor?.getModel();
+    if (!editor || !model) return;
+    const position = model.validatePosition({ lineNumber: reveal.line, column: reveal.column });
     clearReveal();
-    editor.revealPositionInCenter(position, monaco.editor.ScrollType.Smooth);
     editor.setPosition(position);
+    editor.revealPositionInCenter(position, monaco.editor.ScrollType.Immediate);
     editor.focus();
-  }, [reveal?.nonce, activeTab?.path, clearReveal]);
+  }, [reveal, activeTab?.path, splitTab?.path, activeGroup, mountVersion, clearReveal]);
 
   useEffect(() => {
     if (!activeTab) return;
@@ -245,11 +273,6 @@ export function EditorArea({ active }: { active: boolean }) {
 
   useEffect(() => {
     return () => {
-      if (cursorRafRef.current !== null) {
-        cancelAnimationFrame(cursorRafRef.current);
-        cursorRafRef.current = null;
-      }
-      cursorDisposable.current?.dispose();
       registerActiveEditor(null, null);
     };
   }, []);
@@ -343,15 +366,8 @@ export function EditorArea({ active }: { active: boolean }) {
 
   const handleMount = useCallback((editor: Monaco.editor.IStandaloneCodeEditor) => {
     editorRef.current = editor;
-    cursorDisposable.current?.dispose();
-    cursorDisposable.current = editor.onDidChangeCursorPosition((event) => {
-      const { lineNumber, column } = event.position;
-      if (cursorRafRef.current !== null) cancelAnimationFrame(cursorRafRef.current);
-      cursorRafRef.current = requestAnimationFrame(() => {
-        cursorRafRef.current = null;
-        setCursor(lineNumber, column);
-      });
-    });
+    setMountVersion(version => version + 1);
+    editor.onDidFocusEditorText(() => setActiveGroup('primary'));
     editor.addAction({
       id: 'him.inlineEdit',
       label: 'HIM: Inline edit',
@@ -370,7 +386,7 @@ export function EditorArea({ active }: { active: boolean }) {
     attachCppAbbrev(editor);
     registerActiveEditor(editor, activeTabFrom(useEditorStore.getState())?.path || null);
     window.setTimeout(updateProblems, 500);
-  }, [setCursor, updateProblems]);
+  }, [setActiveGroup, updateProblems]);
 
   const handlePrimaryChange = useCallback(
     (value: string | undefined) => {
@@ -398,8 +414,8 @@ export function EditorArea({ active }: { active: boolean }) {
     () => ({
       fontFamily:
         '"JetBrains Mono Variable", "JetBrains Mono", "Cascadia Code", Consolas, monospace',
-      fontSize: 12.5,
-      lineHeight: 21,
+      fontSize: 14,
+      lineHeight: 22,
       fontLigatures: true,
       minimap: {
         enabled: minimap && !hasSplit,
@@ -459,8 +475,8 @@ export function EditorArea({ active }: { active: boolean }) {
       readOnly: splitSameAsActive,
       fontFamily:
         '"JetBrains Mono Variable", "JetBrains Mono", "Cascadia Code", Consolas, monospace',
-      fontSize: 12,
-      lineHeight: 20,
+      fontSize: 14,
+      lineHeight: 22,
       minimap: { enabled: false },
       scrollBeyondLastLine: false,
       automaticLayout: true,
@@ -512,11 +528,21 @@ export function EditorArea({ active }: { active: boolean }) {
     );
     if (!tab) return;
     if (tab.dirty) setPendingClose(path);
-    else closeTab(path);
+    else closeTab(path, true);
   };
 
+  useEffect(() => {
+    const onClose = () => {
+      const { activeGroup, splitPath, activePath } = useEditorStore.getState();
+      const path = activeGroup === 'split' ? splitPath : activePath;
+      if (path) requestClose(path);
+    };
+    window.addEventListener('him:close-tab', onClose);
+    return () => window.removeEventListener('him:close-tab', onClose);
+  }, [closeTab]);
+
   const closeWithoutSaving = () => {
-    if (pendingClose) closeTab(pendingClose);
+    if (pendingClose) closeTab(pendingClose, true);
     setPendingClose(null);
   };
 
@@ -526,14 +552,15 @@ export function EditorArea({ active }: { active: boolean }) {
     const ok = await save(pendingClose);
     setSavingClose(false);
     if (ok) {
-      closeTab(pendingClose);
+      closeTab(pendingClose, true);
       setPendingClose(null);
     }
   };
 
-  const relative = activeTab && workspace ? relativeTo(workspace, activeTab.path) : activeTab?.name || '';
+  const currentTab = activeGroup === 'split' && splitTab ? splitTab : activeTab;
+  const relative = currentTab && workspace ? relativeTo(workspace, currentTab.path) : currentTab?.name || '';
   const segments = relative.split('/').filter(Boolean);
-  const runnable = activeTab ? isRunnableTab(activeTab) : false;
+  const runnable = currentTab ? isRunnableTab(currentTab) : false;
   const canRunAnything = runnable || Boolean(gameProject);
 
   const runActiveFile = async (target: 'active' | 'new' | 'output' | 'project') => {
@@ -543,7 +570,7 @@ export function EditorArea({ active }: { active: boolean }) {
         toast('error', 'Open a folder before running a project.', 'No workspace');
         return;
       }
-      await useEditorStore.getState().saveAll();
+      if (!(await useEditorStore.getState().saveAll())) return;
       const result = await him.gamedev.prepareRun(workspace, activeTab?.path);
       if (!result.ok) {
         toast('error', result.error, 'Could not run project');
@@ -552,7 +579,7 @@ export function EditorArea({ active }: { active: boolean }) {
       requestTerminalCommand(result.command, { newTerminal: false });
       return;
     }
-    const tab = activeTabFrom(useEditorStore.getState());
+    const tab = currentTab;
     if (!tab) return;
     if (tab.dirty) {
       const saved = await useEditorStore.getState().save(tab.path);
@@ -587,7 +614,7 @@ export function EditorArea({ active }: { active: boolean }) {
           }}
         >
           {tabs.length === 0 && (
-            <div className="flex items-center gap-2 px-3 text-[9px] text-mist-ghost">
+            <div className="flex items-center gap-2 px-3 text-xs text-mist-dim">
               <FileCode2 size={11} /> No file open
             </div>
           )}
@@ -612,14 +639,14 @@ export function EditorArea({ active }: { active: boolean }) {
                 }}
                 title={workspace ? relativeTo(workspace, tab.path) : tab.path}
                 className={cn(
-                  'group relative flex h-full min-w-[120px] max-w-[210px] shrink-0 cursor-default items-center gap-1.5 border-r border-line/70 px-2.5 text-[10.5px] transition-colors',
+                  'group relative flex h-full min-w-[120px] max-w-[210px] shrink-0 cursor-default items-center gap-1.5 border-r border-line/70 px-2.5 text-xs transition-colors',
                   isActive
                     ? 'bg-ink-900 text-mist-bright'
                     : 'bg-ink-950/30 text-mist-faint hover:bg-ink-850/70 hover:text-mist',
                 )}
               >
                 {isActive && <span className="absolute inset-x-0 top-0 h-[1px] bg-accent/70" />}
-                <FileTypeIcon name={tab.name} size={12} />
+                <FileTypeIcon name={tab.name} size={14} />
                 <span className="min-w-0 flex-1 truncate">{tab.name}</span>
                 {tab.dirty && (
                   <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-sand group-hover:hidden" />
@@ -639,6 +666,12 @@ export function EditorArea({ active }: { active: boolean }) {
           })}
         </div>
         <div className="flex shrink-0 items-center gap-0.5 border-l border-line px-1">
+          {activeTab && (
+            <button title="Save file (Ctrl+S)" onClick={() => void save()}
+              className="flex h-7 items-center gap-1.5 rounded px-2 text-xs text-mist-dim hover:bg-ink-800 hover:text-mist-bright">
+              <Save size={14} /><span className="inline">Save</span>
+            </button>
+          )}
           {activeTab && (
             <button
               onClick={() => {
@@ -660,7 +693,7 @@ export function EditorArea({ active }: { active: boolean }) {
             <button
               onClick={toggleAiPanel}
               className={cn(
-                'flex h-7 items-center gap-1 rounded px-1.5 text-[9px] transition-colors',
+                'flex h-7 items-center gap-1 rounded px-1.5 text-xs transition-colors',
                 aiPanelOpen
                   ? 'bg-accent/[0.07] text-accent-soft'
                   : 'text-mist-faint hover:bg-ink-800 hover:text-mist',
@@ -668,7 +701,7 @@ export function EditorArea({ active }: { active: boolean }) {
               title="Toggle synced AI chat panel"
             >
               <MessageSquare size={11} />
-              <span className="hidden lg:inline">Agent</span>
+              <span className="hidden lg:inline">AI chat</span>
               {activeSession && (
                 <span
                   className={cn(
@@ -698,8 +731,8 @@ export function EditorArea({ active }: { active: boolean }) {
         </div>
       </div>
 
-      {activeTab && (
-        <div className="flex h-[23px] shrink-0 items-center gap-1 border-b border-line/60 bg-ink-900 px-3 text-[8.5px] text-mist-ghost">
+      {currentTab && (
+        <div className="flex h-8 shrink-0 items-center gap-1 border-b border-line/60 bg-ink-900 px-3 text-[11px] text-mist-faint">
           {segments.map((segment, index) => (
             <span key={`${segment}-${index}`} className="flex min-w-0 items-center gap-1">
               {index > 0 && <ChevronRight size={8} className="shrink-0 text-mist-ghost" />}
@@ -714,23 +747,23 @@ export function EditorArea({ active }: { active: boolean }) {
             </span>
           ))}
           <div className="flex-1" />
-          {activeTab.dirty && <span className="shrink-0 text-sand/80">modified</span>}
+          {currentTab.dirty && <span className="shrink-0 text-sand/80">modified</span>}
           <span className="ml-2 shrink-0 font-mono uppercase tracking-[0.08em]">
-            {activeTab.kind === 'image'
+            {currentTab.kind === 'image'
               ? 'image'
-              : activeTab.kind === 'pdf'
+              : currentTab.kind === 'pdf'
                 ? 'pdf'
-                : activeTab.kind === 'audio'
+                : currentTab.kind === 'audio'
                   ? 'audio'
-                  : activeTab.kind === 'binary'
+                  : currentTab.kind === 'binary'
                     ? 'binary'
-                    : activeTab.kind === 'notebook'
+                    : currentTab.kind === 'notebook'
                       ? 'notebook'
-                      : activeTab.kind === 'diff'
+                      : currentTab.kind === 'diff'
                         ? 'diff'
-                        : languageForPath(activeTab.path)}
+                        : languageForPath(currentTab.path)}
           </span>
-          {activeTab.language === 'markdown' && (!activeTab.kind || activeTab.kind === 'text') && (
+          {activeTab && activeGroup === 'primary' && activeTab.language === 'markdown' && (!activeTab.kind || activeTab.kind === 'text') && (
             <button
               onClick={() => setMarkdownPreview((v) => !v)}
               className={cn(
@@ -748,15 +781,15 @@ export function EditorArea({ active }: { active: boolean }) {
           {canRunAnything && (
             <div
               ref={runMenuRef}
-              className="relative ml-2 flex h-5 shrink-0 items-stretch overflow-visible rounded border border-mint/25 bg-mint/[0.04]"
+              className="relative ml-2 flex h-6 shrink-0 items-stretch overflow-visible rounded border border-mint/25 bg-mint/[0.04]"
             >
               <button
                 onClick={() => void runActiveFile(runnable ? 'active' : 'project')}
-                className="flex items-center gap-1 rounded-l px-1.5 text-[8px] font-medium text-mint transition-colors hover:bg-mint/10"
+                className="flex items-center gap-1 rounded-l px-2 text-xs font-medium text-mint transition-colors hover:bg-mint/10"
                 title={runnable ? 'Run file' : `Run ${gameProject?.label || 'project'}`}
                 aria-label="Run file"
               >
-                <Play size={8} fill="currentColor" />
+                <Play size={11} fill="currentColor" />
                 {runnable ? 'Run' : 'Run Project'}
               </button>
               <button
@@ -786,7 +819,7 @@ export function EditorArea({ active }: { active: boolean }) {
                           <span className="block text-[10px] font-medium text-mist-bright">
                             Run file
                           </span>
-                          <span className="mt-0.5 block text-[8.5px] text-mist-ghost">
+                          <span className="mt-0.5 block text-[11px] text-mist-faint">
                             Active terminal · saves first
                           </span>
                         </span>
@@ -801,7 +834,7 @@ export function EditorArea({ active }: { active: boolean }) {
                           <span className="block text-[10px] font-medium text-mist-bright">
                             Run in new terminal
                           </span>
-                          <span className="mt-0.5 block text-[8.5px] text-mist-ghost">
+                          <span className="mt-0.5 block text-[11px] text-mist-faint">
                             Fresh shell in the workspace
                           </span>
                         </span>
@@ -816,7 +849,7 @@ export function EditorArea({ active }: { active: boolean }) {
                           <span className="block text-[10px] font-medium text-mist-bright">
                             Run in Output
                           </span>
-                          <span className="mt-0.5 block text-[8.5px] text-mist-ghost">
+                          <span className="mt-0.5 block text-[11px] text-mist-faint">
                             Output window · non-interactive
                           </span>
                         </span>
@@ -834,7 +867,7 @@ export function EditorArea({ active }: { active: boolean }) {
                         <span className="block text-[10px] font-medium text-mist-bright">
                           Run project
                         </span>
-                        <span className="mt-0.5 block truncate text-[8.5px] text-mist-ghost">
+                        <span className="mt-0.5 block truncate text-[11px] text-mist-faint">
                           {gameProject.label}
                         </span>
                       </span>
@@ -844,13 +877,13 @@ export function EditorArea({ active }: { active: boolean }) {
               )}
             </div>
           )}
-          {(activeTab.kind === undefined || activeTab.kind === 'text') && (
+          {activeTab && activeGroup === 'primary' && (activeTab.kind === undefined || activeTab.kind === 'text') && (
             <button
               onClick={() => openInlineRef.current()}
-              className="ml-2 flex h-5 shrink-0 items-center gap-1 rounded border border-line px-1.5 text-[8px] text-mist-ghost transition-colors hover:border-accent/25 hover:text-accent-soft"
+              className="ml-2 flex h-6 shrink-0 items-center gap-1 rounded border border-line px-1.5 text-[11px] text-mist-dim transition-colors hover:border-accent/25 hover:text-accent-soft"
               title="Inline edit with HIM (Ctrl+K)"
             >
-              <Sparkles size={8} /> Inline
+              <Sparkles size={11} /> AI edit
               <Kbd>Ctrl K</Kbd>
             </button>
           )}
@@ -1017,7 +1050,15 @@ export function EditorArea({ active }: { active: boolean }) {
                   value={splitTab.content}
                   theme={monacoThemeName(appTheme)}
                   onChange={handleSplitChange}
-                  onMount={attachCppAbbrev}
+                  onMount={editor => {
+                    splitEditorRef.current = editor;
+                    editor.onDidFocusEditorText(() => setActiveGroup('split'));
+                    editor.onDidDispose(() => {
+                      if (splitEditorRef.current === editor) splitEditorRef.current = null;
+                    });
+                    attachCppAbbrev(editor);
+                    setMountVersion(version => version + 1);
+                  }}
                   options={splitEditorOptions}
                 />
               )}
@@ -1028,7 +1069,7 @@ export function EditorArea({ active }: { active: boolean }) {
 
       <Modal
         open={Boolean(pendingClose)}
-        onClose={() => setPendingClose(null)}
+        onClose={() => { if (!savingClose) setPendingClose(null); }}
         className="max-w-[440px]"
       >
         <div className="p-5">
@@ -1037,10 +1078,10 @@ export function EditorArea({ active }: { active: boolean }) {
             {pendingClose?.split(/[\\/]/).pop()} has unsaved changes. Save before closing this tab?
           </p>
           <div className="mt-5 flex justify-end gap-2">
-            <Button size="sm" variant="ghost" onClick={() => setPendingClose(null)}>
+            <Button size="sm" variant="ghost" disabled={savingClose} onClick={() => setPendingClose(null)}>
               Cancel
             </Button>
-            <Button size="sm" variant="danger" onClick={closeWithoutSaving}>
+            <Button size="sm" variant="danger" disabled={savingClose} onClick={closeWithoutSaving}>
               Don't save
             </Button>
             <Button
@@ -1059,94 +1100,49 @@ export function EditorArea({ active }: { active: boolean }) {
 }
 
 function Welcome() {
-  const workspace = useCoreStore((state) => state.workspace);
-  const git = useCoreStore((state) => state.git);
-  const setSidebarView = useEditorStore((state) => state.setSidebarView);
-  const setSidebarOpen = useEditorStore((state) => state.setSidebarOpen);
-  const setBottomOpen = useEditorStore((state) => state.setBottomOpen);
-  const setBottomTab = useEditorStore((state) => state.setBottomTab);
-
-  const shortcuts = [
-    ['Inline edit', 'Ctrl K'],
-    ['Switch mode', 'Ctrl Shift M'],
-    ['Terminal', 'Ctrl J'],
-    ['Settings', 'Ctrl ,'],
+  const workspace = useCoreStore(state => state.workspace);
+  const files = useCoreStore(state => state.workspaceFiles);
+  const setQuickOpen = useCoreStore(state => state.setQuickOpen);
+  const setHelpOpen = useCoreStore(state => state.setHelpOpen);
+  const actions = [
+    ...(workspace ? [{ icon: Search, label: 'Find a file', shortcut: 'Ctrl+P', run: () => setQuickOpen(true) }] : []),
+    { icon: SquareTerminal, label: 'Open terminal', shortcut: '', run: () => useEditorStore.getState().setBottomTab('terminal') },
+    { icon: ListFilter, label: 'Search commands', shortcut: 'Ctrl+Shift+P', run: () => setQuickOpen(true, '>') },
+    { icon: CircleHelp, label: 'Getting started', shortcut: 'F1', run: () => setHelpOpen(true) },
   ];
-
+  const name = workspace?.split(/[\\/]/).filter(Boolean).pop() || workspace;
   return (
-    <div className="relative flex h-full overflow-y-auto">
-      <div className="hairline-grid pointer-events-none absolute inset-0 opacity-35" />
-      <div className="relative m-auto flex w-full max-w-[560px] flex-col items-center px-8 py-10 text-center">
-        <BrandMark size={54} alt="HIM+ UDE" />
-        <div className="mt-4 text-[8px] font-semibold uppercase tracking-[0.22em] text-mist-faint">
-          Unified development environment
+    <div className="flex h-full overflow-y-auto">
+      <section className="m-auto w-full min-w-0 max-w-[518px] px-6 py-8">
+        <div className="flex items-center gap-2 text-xs font-medium text-mist-dim">
+          <BrandMark size={26} alt="" /> {workspace ? 'Current project' : 'HIM+ UDE'}
         </div>
-        <h1 className="mt-2 text-balance text-[24px] font-semibold leading-[1.15] tracking-[-0.035em] text-mist-bright">
-          A precise surface for
-          <br />
-          <span className="text-mist-dim">AI-native edits.</span>
+        <h1 className="mt-4 truncate text-[26px] font-semibold leading-tight tracking-tight text-mist-bright" title={workspace || undefined}>
+          {name || 'Start coding'}
         </h1>
-        <p className="mt-3 max-w-[390px] text-[10.5px] leading-relaxed text-mist-faint">
-          Open a file, press Ctrl+K to edit with a fast model, and review every proposal as a real
-          diff. Agent changes and approvals stay synced in the right panel.
+        <p className="mt-2 text-[13px] leading-relaxed text-mist-dim">
+          {workspace ? (files.length ? 'Search for a file by name, or create a new one.' : 'Create your first file here. Try hello.py for Python or notes.txt for plain text.')
+            : 'Open a project folder, or choose an empty folder to start something new.'}
         </p>
-        <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
-          {workspace ? (
-            <Button
-              size="sm"
-              variant="accent"
-              icon={<FolderOpen size={11} />}
-              onClick={() => {
-                setSidebarView('explorer');
-                setSidebarOpen(true);
-              }}
-            >
-              Browse files
-            </Button>
-          ) : (
-            <Button
-              size="sm"
-              variant="primary"
-              icon={<FolderOpen size={11} />}
-              onClick={() => void openWorkspace()}
-            >
-              Open a folder
+        <div className="mt-5 flex flex-wrap gap-2">
+          {workspace && (
+            <Button variant="primary" className="min-h-9" icon={<FilePlus2 size={15} />} onClick={() => void newProjectFile()}>
+              New file <span className="ml-1 text-[11px] opacity-75">Ctrl+N</span>
             </Button>
           )}
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => {
-              setBottomOpen(true);
-              setBottomTab('terminal');
-            }}
-          >
-            Open terminal
+          <Button variant={workspace ? 'secondary' : 'primary'} className="min-h-9" icon={<FolderOpen size={15} />} onClick={() => void openWorkspace()}>
+            {workspace ? 'Change folder' : 'Open folder'}
           </Button>
         </div>
-        {workspace && (
-          <div className="mt-4 flex max-w-full items-center gap-2 font-mono text-[8.5px] text-mist-ghost">
-            <span className="max-w-[260px] truncate">{workspace}</span>
-            {git?.branch && (
-              <>
-                <span>·</span>
-                <span>{git.branch}</span>
-              </>
-            )}
-          </div>
-        )}
-        <div className="mt-7 grid w-full max-w-[400px] grid-cols-2 gap-1.5">
-          {shortcuts.map(([label, shortcut]) => (
-            <div
-              key={label}
-              className="flex items-center justify-between rounded-md border border-line bg-ink-850/40 px-2.5 py-1.5 text-[9px] text-mist-faint"
-            >
-              <span>{label}</span>
-              <Kbd>{shortcut}</Kbd>
-            </div>
+        <div className="mt-7 border-t border-line pt-2">
+          {actions.map(({ icon: Icon, label, shortcut, run }) => (
+            <button key={label} onClick={run} className="flex min-h-11 w-full items-center gap-3 rounded-md px-2 text-[13px] text-mist hover:bg-ink-800 hover:text-mist-bright">
+              <Icon size={16} className="text-mist-dim" /> {label}
+              <span className="ml-auto">{shortcut ? <kbd>{shortcut}</kbd> : <ChevronRight size={14} />}</span>
+            </button>
           ))}
         </div>
-      </div>
+      </section>
     </div>
   );
 }

@@ -210,7 +210,7 @@ export function BottomDock({ active }: { active: boolean }) {
         <button
           onClick={() => setBottomTab('terminal')}
           className={cn(
-            'relative flex h-full items-center gap-1.5 px-3 text-[9.5px] transition-colors',
+            'relative flex h-full items-center gap-1.5 px-3 text-[11px] transition-colors',
             bottomTab === 'terminal'
               ? 'text-mist-bright'
               : 'text-mist-faint hover:text-mist',
@@ -225,7 +225,7 @@ export function BottomDock({ active }: { active: boolean }) {
         <button
           onClick={() => setBottomTab('output')}
           className={cn(
-            'relative flex h-full items-center gap-1.5 px-3 text-[9.5px] transition-colors',
+            'relative flex h-full items-center gap-1.5 px-3 text-[11px] transition-colors',
             bottomTab === 'output'
               ? 'text-mist-bright'
               : 'text-mist-faint hover:text-mist',
@@ -243,7 +243,7 @@ export function BottomDock({ active }: { active: boolean }) {
         <button
           onClick={() => setBottomTab('problems')}
           className={cn(
-            'relative flex h-full items-center gap-1.5 px-3 text-[9.5px] transition-colors',
+            'relative flex h-full items-center gap-1.5 px-3 text-[11px] transition-colors',
             bottomTab === 'problems'
               ? 'text-mist-bright'
               : 'text-mist-faint hover:text-mist',
@@ -257,7 +257,7 @@ export function BottomDock({ active }: { active: boolean }) {
           {problems.length > 0 && (
             <span
               className={cn(
-                'rounded px-1 py-px font-mono text-[8px]',
+                'rounded px-1 py-px font-mono text-[11px]',
                 errorCount > 0 ? 'bg-coral/10 text-coral' : 'text-mist-ghost',
               )}
             >
@@ -279,7 +279,7 @@ export function BottomDock({ active }: { active: boolean }) {
                   onClick={() => setActiveTerminalId(terminal.id)}
                   title={terminal.cwd}
                   className={cn(
-                    'group flex h-6 min-w-[78px] max-w-[150px] shrink-0 items-center gap-1 rounded px-1.5 text-left font-mono text-[8.5px] transition-colors',
+                    'group flex h-6 min-w-[78px] max-w-[150px] shrink-0 items-center gap-1 rounded px-1.5 text-left font-mono text-[11px] transition-colors',
                     activeTerminalId === terminal.id
                       ? 'bg-ink-800 text-mist'
                       : 'text-mist-faint hover:bg-ink-850 hover:text-mist',
@@ -347,7 +347,7 @@ export function BottomDock({ active }: { active: boolean }) {
         {bottomTab === 'terminal' && (!workspace || terminals.length === 0) && (
           !workspace ? (
             <div className="flex h-full flex-col items-center justify-center text-center">
-              <div className="text-[10px] text-mist-faint">Open a workspace to start a terminal</div>
+              <div className="text-[12px] text-mist-faint">Open a workspace to start a terminal</div>
               <Button
                 size="xs"
                 variant="ghost"
@@ -359,7 +359,7 @@ export function BottomDock({ active }: { active: boolean }) {
             </div>
           ) : (
             <div className="flex h-full flex-col items-center justify-center text-center">
-              <div className="text-[10px] text-mist-faint">No terminal sessions</div>
+              <div className="text-[12px] text-mist-faint">No terminal sessions</div>
               <Button
                 size="xs"
                 variant="outline"

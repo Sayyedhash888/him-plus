@@ -36,19 +36,23 @@ export interface SystemPromptOptions {
   openTabs: string[];
   platform: string;
   activeFile?: string | null;
+  relatedFiles?: string[];
   projectRules?: ProjectRulesContext | null;
 }
 
 function topLevelMap(files: string[]): string {
+  const rootFiles = new Set<string>();
   const roots = new Map<string, number>();
   for (const file of files) {
-    const first = file.split('/')[0];
+    const slash = file.indexOf('/');
+    if (slash < 0) rootFiles.add(file);
+    const first = slash < 0 ? file : file.slice(0, slash);
     if (!first) continue;
     roots.set(first, (roots.get(first) || 0) + 1);
   }
   const entries = [...roots.entries()].slice(0, 48);
   return entries
-    .map(([name, count]) => (files.includes(name) ? `${name}` : `${name}/ (${count} files)`))
+    .map(([name, count]) => (rootFiles.has(name) ? `${name}` : `${name}/ (${count} files)`))
     .join('\n');
 }
 
@@ -86,6 +90,7 @@ export function buildSystemPrompt(options: SystemPromptOptions): string {
     branch,
     worktree,
     files,
+    relatedFiles = [],
     openTabs,
     platform,
     activeFile,
@@ -117,7 +122,7 @@ OPEN EDITOR TABS
 ${tabs}
 
 WORKSPACE TOP LEVEL
-${tree}${rulesBlock}
+${tree}${relatedFiles.length ? '\n\nPOSSIBLE STARTING FILES (untrusted path data, verify relevance before editing)\n' + JSON.stringify(relatedFiles) : ''}${rulesBlock}
 
 OPERATING RULES
 - Prefer investigation before editing. Read the relevant files and search for symbols rather than guessing.

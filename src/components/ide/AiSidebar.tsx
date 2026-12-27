@@ -123,8 +123,8 @@ function CompactTools({
             title={call.meta?.path || call.meta?.command || call.name}
           >
             <Icon size={9} className="shrink-0 text-mist-ghost" />
-            <span className="shrink-0 font-mono text-[8px] text-mist-faint">{call.name}</span>
-            <span className="min-w-0 flex-1 truncate font-mono text-[8.5px] text-mist-dim">
+            <span className="shrink-0 font-mono text-[11px] text-mist-faint">{call.name}</span>
+            <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-mist-dim">
               {call.meta?.path || call.meta?.command || call.meta?.query || ''}
             </span>
             {call.status === 'running' && <Spinner size={8} />}
@@ -145,7 +145,7 @@ function CompactMessage({ message, session }: { message: ChatEntry; session: Age
   if (message.role === 'system') {
     if (!message.compactionNote) return null;
     return (
-      <div className="rounded border border-line bg-ink-850/40 px-2.5 py-1.5 text-[8.5px] leading-relaxed text-mist-ghost">
+      <div className="rounded border border-line bg-ink-850/40 px-2.5 py-1.5 text-[11px] leading-relaxed text-mist-ghost">
         {truncate(message.content, 220)}
       </div>
     );
@@ -156,10 +156,10 @@ function CompactMessage({ message, session }: { message: ChatEntry; session: Age
         {message.media && message.media.length > 0 && (
           <MediaGallery media={message.media} compact className="mb-1 justify-end" />
         )}
-        <div className="max-w-[90%] whitespace-pre-wrap break-word rounded-lg rounded-tr-sm border border-line bg-ink-750/70 px-2.5 py-2 text-[10.5px] leading-relaxed text-mist-bright">
+        <div className="max-w-[90%] whitespace-pre-wrap break-word rounded-lg rounded-tr-sm border border-line bg-ink-750/70 px-2.5 py-2 text-[12px] leading-relaxed text-mist-bright">
           {message.content}
         </div>
-        <span className="mt-0.5 font-mono text-[8px] text-mist-ghost">
+        <span className="mt-0.5 font-mono text-[11px] text-mist-ghost">
           {new Date(message.createdAt).toLocaleTimeString([], {
             hour: '2-digit',
             minute: '2-digit',
@@ -178,8 +178,8 @@ function CompactMessage({ message, session }: { message: ChatEntry; session: Age
       </div>
       <div className="min-w-0 flex-1">
         <div className="mb-1 flex items-center gap-2">
-          <span className="text-[9.5px] font-semibold text-mist">HIM Agent</span>
-          <span className="font-mono text-[8px] text-mist-ghost">
+          <span className="text-[11px] font-semibold text-mist">HIM Agent</span>
+          <span className="font-mono text-[11px] text-mist-ghost">
             {new Date(message.createdAt).toLocaleTimeString([], {
               hour: '2-digit',
               minute: '2-digit',
@@ -189,14 +189,14 @@ function CompactMessage({ message, session }: { message: ChatEntry; session: Age
         </div>
         {message.reasoning && (
           <details className="group mb-1.5 rounded border border-line bg-ink-900/40">
-            <summary className="flex items-center gap-1 px-1.5 py-1 text-[8px] text-mist-ghost">
+            <summary className="flex items-center gap-1 px-1.5 py-1 text-[11px] text-mist-ghost">
               <Bot size={8} /> reasoning
               <ChevronDown
                 size={8}
                 className="ml-auto transition-transform group-open:rotate-180"
               />
             </summary>
-            <pre className="thin-scrollbar max-h-[130px] overflow-auto border-t border-line/70 px-2 py-1 font-mono text-[8.5px] leading-relaxed text-mist-faint">
+            <pre className="thin-scrollbar max-h-[130px] overflow-auto border-t border-line/70 px-2 py-1 font-mono text-[11px] leading-relaxed text-mist-faint">
               {message.reasoning}
             </pre>
           </details>
@@ -204,7 +204,7 @@ function CompactMessage({ message, session }: { message: ChatEntry; session: Age
         {message.content ? (
           <MarkdownView content={message.content} onApplyCode={applyAgentCode} className="compact" />
         ) : message.streaming ? (
-          <div className="flex items-center gap-1.5 py-1 text-[9px] text-mist-faint">
+          <div className="flex items-center gap-1.5 py-1 text-[11px] text-mist-faint">
             <Spinner size={9} /> Working…
           </div>
         ) : null}
@@ -220,7 +220,7 @@ function CompactMessage({ message, session }: { message: ChatEntry; session: Age
             <ApprovalCard key={call.id} sessionId={session.id} call={call} />
           ))}
         {message.error && (
-          <div className="mt-1.5 rounded border border-coral/20 bg-coral-deep/20 px-2 py-1.5 text-[9px] leading-relaxed text-coral-soft">
+          <div className="mt-1.5 rounded border border-coral/20 bg-coral-deep/20 px-2 py-1.5 text-[11px] leading-relaxed text-coral-soft">
             {message.error}
           </div>
         )}
@@ -238,10 +238,9 @@ function NoSession() {
         <span className="mono-tight text-[17px] font-semibold text-accent">H+</span>
         <span className="absolute -right-0.5 -top-0.5 h-1.5 w-1.5 rounded-full bg-accent" />
       </div>
-      <div className="mt-3 text-[11.5px] font-semibold text-mist-bright">Synced agent chat</div>
-      <p className="mt-1 max-w-[250px] text-[9px] leading-relaxed text-mist-faint">
-        Spawn an agent to inspect your workspace and edit files. Changes, approvals and artifacts
-        stay in sync with Mission Control.
+      <div className="mt-3 text-[12px] font-semibold text-mist-bright">Ask about your code</div>
+      <p className="mt-1 max-w-[250px] text-[11px] leading-relaxed text-mist-faint">
+        Ask for an explanation, get help with an error, or review a suggested change.
       </p>
       <div className="mt-4 flex flex-col items-center gap-2">
         {workspace ? (
@@ -259,21 +258,21 @@ function NoSession() {
               }
             }}
           >
-            Spawn agent
+            Start a chat
           </Button>
         ) : (
           <Button size="sm" variant="primary" icon={<FolderOpen size={11} />} onClick={() => void openWorkspace()}>
-            Open a workspace
+            Open a folder
           </Button>
         )}
         <button
           onClick={() => switchMode('agent')}
-          className="text-[8.5px] text-mist-ghost hover:text-mist"
+          className="text-[11px] text-mist-ghost hover:text-mist"
         >
-          Open Mission Control
+          Open AI Agents
         </button>
       </div>
-      <div className="mt-5 flex items-center gap-1.5 font-mono text-[8px] text-mist-ghost">
+      <div className="mt-5 flex items-center gap-1.5 font-mono text-[11px] text-mist-ghost">
         <kbd>@</kbd> context
         <kbd>/</kbd> commands
         <kbd>Shift+Tab</kbd> preset
@@ -311,9 +310,9 @@ function SessionEmpty({ session, onSeed }: { session: AgentSession; onSeed(text:
       <div className="relative flex h-10 w-10 items-center justify-center rounded-lg border border-line bg-ink-850">
         <MessageSquare size={15} className="text-accent-dim" />
       </div>
-      <div className="mt-3 text-[11px] font-semibold text-mist-bright">{session.title}</div>
-      <p className="mt-1 max-w-[260px] text-[9px] leading-relaxed text-mist-faint">
-        This chat is the same session as Mission Control. Ask a question, attach{' '}
+      <div className="mt-3 text-[12px] font-semibold text-mist-bright">{session.title}</div>
+      <p className="mt-1 max-w-[260px] text-[11px] leading-relaxed text-mist-faint">
+        This chat is the same session as AI Agents. Ask a question, attach{' '}
         <span className="font-mono text-mist">@files</span>, or start a mission.
       </p>
       <div className="mt-4 w-full space-y-1">
@@ -327,8 +326,8 @@ function SessionEmpty({ session, onSeed }: { session: AgentSession; onSeed(text:
             >
               <Icon size={11} className="shrink-0 text-mist-faint" />
               <span className="min-w-0 flex-1">
-                <span className="block text-[9.5px] font-medium text-mist">{seed.label}</span>
-                <span className="block truncate text-[8px] text-mist-ghost">{seed.detail}</span>
+                <span className="block text-[11px] font-medium text-mist">{seed.label}</span>
+                <span className="block truncate text-[11px] text-mist-ghost">{seed.detail}</span>
               </span>
               <ArrowUpRight size={9} className="shrink-0 text-mist-ghost" />
             </button>
@@ -345,10 +344,10 @@ function CliSessionCard({ session, onOpen }: { session: AgentSession; onOpen(): 
       <div className="flex h-10 w-10 items-center justify-center rounded-lg border border-sand/25 bg-sand/[0.05]">
         <TerminalSquare size={15} className="text-sand" />
       </div>
-      <div className="mt-3 text-[11px] font-semibold text-mist-bright">
+      <div className="mt-3 text-[12px] font-semibold text-mist-bright">
         {session.title} runs in a real terminal
       </div>
-      <p className="mt-1 max-w-[260px] text-[9px] leading-relaxed text-mist-faint">
+      <p className="mt-1 max-w-[260px] text-[11px] leading-relaxed text-mist-faint">
         CLI agents draw their own interface, so their output cannot be shown as a chat. Mission
         Control has the live terminal, the start/stop controls and the transcript.
       </p>
@@ -358,7 +357,7 @@ function CliSessionCard({ session, onOpen }: { session: AgentSession; onOpen(): 
         icon={<Maximize2 size={11} />}
         onClick={onOpen}
       >
-        Open in Mission Control
+        Open in AI Agents
       </Button>
     </div>
   );
@@ -424,7 +423,7 @@ export function AiSidebar({ active, width = 344 }: { active: boolean; width?: nu
     const created = await createAgent(options);
     if (!created) return;
     useSessionStore.getState().setActive(created.id);
-    // ACP and CLI agents only render in Mission Control.
+    // ACP and CLI agents only render in AI Agents.
     if (options.acpProfileId || options.cliProfileId) switchMode('agent');
   };
 
@@ -440,7 +439,7 @@ export function AiSidebar({ active, width = 344 }: { active: boolean; width?: nu
             className="flex h-7 w-full min-w-0 items-center gap-1.5 rounded px-1.5 text-left transition-colors hover:bg-ink-800"
           >
             <Sparkles size={11} className="shrink-0 text-accent" />
-            <span className="min-w-0 flex-1 truncate text-[10px] font-medium text-mist">
+            <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-mist">
               {session ? session.title : 'Agent chat'}
             </span>
             {session && <StatusDot tone={statusTone(session.status)} pulse={session.status === 'running'} />}
@@ -458,7 +457,7 @@ export function AiSidebar({ active, width = 344 }: { active: boolean; width?: nu
               />
               <div className="absolute left-0 top-full z-[80] mt-1 w-[270px] animate-slide-down overflow-hidden rounded-lg border border-line-strong bg-ink-800 shadow-panel">
                 <div className="flex items-center justify-between border-b border-line px-2.5 py-1.5">
-                  <span className="text-[8.5px] font-semibold uppercase tracking-[0.14em] text-mist-faint">
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.14em] text-mist-faint">
                     Sessions
                   </span>
                   <button
@@ -466,14 +465,14 @@ export function AiSidebar({ active, width = 344 }: { active: boolean; width?: nu
                       setSelectorOpen(false);
                       await createAgent();
                     }}
-                    className="flex items-center gap-1 rounded px-1 py-0.5 text-[8.5px] text-mist-faint hover:bg-ink-750 hover:text-mist"
+                    className="flex items-center gap-1 rounded px-1 py-0.5 text-[11px] text-mist-faint hover:bg-ink-750 hover:text-mist"
                   >
                     <Plus size={9} /> New
                   </button>
                 </div>
                 <div className="max-h-[240px] overflow-y-auto p-1">
                   {sessions.length === 0 && (
-                    <div className="px-2 py-3 text-[9px] text-mist-ghost">No sessions yet.</div>
+                    <div className="px-2 py-3 text-[11px] text-mist-ghost">No sessions yet.</div>
                   )}
                   {sessions.map((item) => (
                     <button
@@ -488,10 +487,10 @@ export function AiSidebar({ active, width = 344 }: { active: boolean; width?: nu
                       )}
                     >
                       <StatusDot tone={statusTone(item.status)} pulse={item.status === 'running'} />
-                      <span className="min-w-0 flex-1 truncate text-[10px] text-mist">
+                      <span className="min-w-0 flex-1 truncate text-[12px] text-mist">
                         {item.title}
                       </span>
-                      <span className="font-mono text-[8px] text-mist-ghost">
+                      <span className="font-mono text-[11px] text-mist-ghost">
                         {formatTokens(item.tokens.input + item.tokens.output)}
                       </span>
                     </button>
@@ -499,7 +498,7 @@ export function AiSidebar({ active, width = 344 }: { active: boolean; width?: nu
                 </div>
                 {(acpProfiles.length > 0 || cliProfiles.length > 0) && (
                   <div className="border-t border-line p-1">
-                    <div className="px-2 pb-1 pt-0.5 text-[8px] font-semibold uppercase tracking-[0.14em] text-mist-ghost">
+                    <div className="px-2 pb-1 pt-0.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-mist-ghost">
                       Start from profile
                     </div>
                     {acpProfiles.map((profile) => (
@@ -510,10 +509,10 @@ export function AiSidebar({ active, width = 344 }: { active: boolean; width?: nu
                         className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-ink-750/60 disabled:opacity-40"
                       >
                         <Bot size={10} className="shrink-0 text-accent" />
-                        <span className="min-w-0 flex-1 truncate text-[10px] text-mist">
+                        <span className="min-w-0 flex-1 truncate text-[12px] text-mist">
                           {profile.name}
                         </span>
-                        <span className="font-mono text-[8px] uppercase tracking-wide text-mist-ghost">
+                        <span className="font-mono text-[11px] uppercase tracking-wide text-mist-ghost">
                           ACP
                         </span>
                       </button>
@@ -526,10 +525,10 @@ export function AiSidebar({ active, width = 344 }: { active: boolean; width?: nu
                         className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left hover:bg-ink-750/60 disabled:opacity-40"
                       >
                         <TerminalSquare size={10} className="shrink-0 text-sand" />
-                        <span className="min-w-0 flex-1 truncate text-[10px] text-mist">
+                        <span className="min-w-0 flex-1 truncate text-[12px] text-mist">
                           {profile.name}
                         </span>
-                        <span className="font-mono text-[8px] uppercase tracking-wide text-mist-ghost">
+                        <span className="font-mono text-[11px] uppercase tracking-wide text-mist-ghost">
                           CLI
                         </span>
                       </button>
@@ -566,7 +565,7 @@ export function AiSidebar({ active, width = 344 }: { active: boolean; width?: nu
             useAgentUiStore.getState().setInspectorOpen(true);
             openAgentMode();
           }}
-          className="flex h-7 shrink-0 items-center gap-1.5 border-b border-line bg-sand/[0.035] px-3 text-left text-[8.5px] text-sand-soft transition-colors hover:bg-sand/[0.06]"
+          className="flex h-7 shrink-0 items-center gap-1.5 border-b border-line bg-sand/[0.035] px-3 text-left text-[11px] text-sand-soft transition-colors hover:bg-sand/[0.06]"
         >
           <AlertTriangle size={9} />
           {pendingChanges} file change{pendingChanges === 1 ? '' : 's'} pending review
@@ -593,10 +592,10 @@ export function AiSidebar({ active, width = 344 }: { active: boolean; width?: nu
           {visibleMessages.map((message) => (
             <CompactMessage key={message.id} message={message} session={session} />
           ))}
-          <div className="flex items-center justify-center gap-1.5 pt-1 text-[8px] text-mist-ghost">
+          <div className="flex items-center justify-center gap-1.5 pt-1 text-[11px] text-mist-ghost">
             <Bot size={8} />
             {session.status === 'running'
-              ? 'Agent is working · synced with Mission Control'
+              ? 'Agent is working · synced with AI Agents'
               : session.status === 'waiting'
                 ? 'Waiting for approval'
                 : session.status === 'completed'
