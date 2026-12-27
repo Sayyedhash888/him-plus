@@ -16,8 +16,9 @@ import { bootstrap, toggleMode } from './lib/actions';
 import { useCoreStore } from './store/core';
 import { useConfigStore } from './store/config';
 import { useEditorStore } from './store/editor';
-import { applyThemeCss, getTheme, monacoThemeName } from './lib/themes';
-import { monaco } from './lib/monaco-setup';
+import { applyThemeCss, monacoThemeName } from './lib/themes';
+import { defineHimTheme, monaco } from './lib/monaco-setup';
+import { useAppTheme } from './lib/useTheme';
 import { useKeyboardSound } from './lib/useKeyboardSound';
 import { useDebugStore } from './store/debug';
 import { useJupyterStore } from './store/jupyter';
@@ -93,7 +94,7 @@ function BootSplash() {
       </div>
       <div className="relative flex items-center justify-between px-4 pb-3 font-mono text-[8px] uppercase tracking-[0.18em] text-mist-ghost">
         <span>Local · BYOK</span>
-        <span>v0.3.6</span>
+        <span>v0.3.7</span>
       </div>
     </div>
   );
@@ -136,7 +137,7 @@ export default function App() {
   const booted = useCoreStore((state) => state.booted);
   const bootError = useCoreStore((state) => state.bootError);
   const mode = useCoreStore((state) => state.mode);
-  const themeId = useConfigStore((state) => state.config?.prefs.theme);
+  const theme = useAppTheme();
   const disableAgentMode = useConfigStore(
     (state) => state.config?.prefs.disableAgentMode === true,
   );
@@ -157,12 +158,12 @@ export default function App() {
     void useJupyterStore.getState().load();
   }, []);
 
-  useEffect(() => {
-    if (!themeId) return;
-    const theme = getTheme(themeId);
+  React.useLayoutEffect(() => {
+    if (!booted) return;
+    if (theme.id === 'custom') defineHimTheme(theme);
     applyThemeCss(theme);
     monaco.editor.setTheme(monacoThemeName(theme));
-  }, [themeId]);
+  }, [theme, booted]);
 
   useEffect(() => {
     const hasFiles = (event: DragEvent) =>

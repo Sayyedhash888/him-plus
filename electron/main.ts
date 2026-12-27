@@ -175,6 +175,7 @@ function registerFeatureIpc(): void {
 }
 
 function createWindow(): void {
+  const { prefs } = configStore.load();
   mainWindow = new BrowserWindow({
     width: 1480,
     height: 920,
@@ -182,7 +183,7 @@ function createWindow(): void {
     minHeight: 660,
     show: false,
     frame: false,
-    backgroundColor: getTheme(configStore.load().prefs.theme).colors.ink900,
+    backgroundColor: getTheme(prefs.theme, prefs.customTheme).colors.ink900,
     title: 'HIM+ UDE',
     icon: path.join(__dirname, 'icon.png'),
     webPreferences: {

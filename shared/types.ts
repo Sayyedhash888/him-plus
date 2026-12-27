@@ -171,6 +171,7 @@ export interface AppPrefs {
   autoSaveDelayMs?: number;
   minimap: boolean;
   theme: string;
+  customTheme?: [background: string, panels: string, borders: string, accent: string];
   keyboardSound: boolean;
   /** Keep renderer file access inside the open workspace (default: true). */
   restrictFileAccess: boolean;

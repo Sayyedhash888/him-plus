@@ -1,6 +1,7 @@
 import { app, safeStorage } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
+import { normalizeCustomColors } from '../src/lib/themes';
 import { normalizeAutoSaveDelayMs } from '../shared/autoSave';
 import type {
   AcpAgentProfile,
@@ -276,6 +277,7 @@ export function normalizeConfig(raw: unknown): AppConfig {
         typeof prefsRaw.theme === 'string' && prefsRaw.theme.trim()
           ? prefsRaw.theme
           : 'onyx',
+      customTheme: normalizeCustomColors(prefsRaw.customTheme),
       keyboardSound: prefsRaw.keyboardSound !== false,
       restrictFileAccess: prefsRaw.restrictFileAccess !== false,
       matchJupyterNotebook: prefsRaw.matchJupyterNotebook !== false,

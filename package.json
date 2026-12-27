@@ -1,7 +1,7 @@
 {
   "name": "him-plus",
   "productName": "HIM+ UDE",
-  "version": "0.3.6",
+  "version": "0.3.7",
   "private": true,
   "description": "HIM+ UDE — a unified development environment with AI agents and multi-model support.",
   "main": "dist-electron/main.cjs",

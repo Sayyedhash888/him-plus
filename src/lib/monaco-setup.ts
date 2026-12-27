@@ -32,7 +32,7 @@ function alpha(value: string, opacity: number): string {
   return `#${hex}${byte}`;
 }
 
-function defineHimTheme(theme: AppTheme): void {
+export function defineHimTheme(theme: AppTheme): void {
   const c = theme.colors;
   const e = theme.editor;
   const s = e.syntax;

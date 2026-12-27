@@ -1,6 +1,8 @@
+import { contrast, createTheme, mix } from './themeBuilder.ts';
 import { EXTRA_THEMES } from './themesExtra.ts';
 
 export type ThemeId =
+  | 'custom'
   | 'onyx'
   | 'graphite'
   | 'light'
@@ -680,8 +682,66 @@ export const DEFAULT_THEME_ID: ThemeId = 'onyx';
 const THEME_STORAGE_KEY = 'him.theme';
 const BOOT_STORAGE_KEY = 'him.theme-boot';
 
-export function getTheme(id?: string | null): AppTheme {
+export type CustomColors = [background: string, panels: string, borders: string, accent: string];
+
+export function normalizeHex(value: string): string | null {
+  const hex = value.trim().replace(/^#/, '').toUpperCase();
+  if (/^[0-9A-F]{6}$/.test(hex)) return '#' + hex;
+  if (/^[0-9A-F]{3}$/.test(hex)) return '#' + hex.replace(/./g, '$&$&');
+  return null;
+}
+
+export function normalizeCustomColors(input: unknown): CustomColors | undefined {
+  if (!Array.isArray(input) || input.length !== 4) return;
+  const colors = input.map(value => typeof value === 'string' ? normalizeHex(value) : null);
+  if (colors.every(Boolean)) return colors as CustomColors;
+}
+
+export function createCustomTheme([background, panels, borders, accent]: CustomColors): AppTheme {
+  const score = (color: string) => Math.min(contrast(color, background), contrast(color, panels));
+  const light = score('#000000') >= score('#FFFFFF');
+  const text = light ? '#111318' : '#F8F9FC';
+  const theme = createTheme({
+    id: 'custom', name: 'Custom', blurb: 'Your saved palette.',
+    mode: light ? 'light' : 'dark', base: background, surface: background,
+    text: score(text) >= 4.5 ? text : light ? '#000000' : '#FFFFFF',
+    accent, mint: light ? '#117144' : '#78DDA7', coral: light ? '#B02A46' : '#FF8894',
+    sand: light ? '#874D09' : '#EDBF74', azure: light ? '#3454B4' : '#88B9FF',
+    colors: {
+      ink850: mix(background, panels, 0.55), ink800: panels,
+      ink750: mix(panels, text, 0.055), ink700: mix(panels, text, 0.1),
+      ink650: mix(panels, text, 0.15), line: borders,
+      lineStrong: mix(borders, text, 0.18), lineFaint: mix(borders, background, 0.52),
+    },
+    editor: { widgetBackground: panels, widgetBorder: borders },
+  });
+  // Keep the exact accent for UI fills. Derived syntax and cursor colors
+  // retain the contrast adjustments made by the theme builder.
+  theme.colors.accent = accent;
+  return theme;
+}
+
+let customCache: AppTheme | undefined;
+export function getTheme(id?: string | null, palette?: CustomColors): AppTheme {
+  if (id === 'custom') {
+    const colors = normalizeCustomColors(palette);
+    if (colors) {
+      if (!customCache || themePreviewColors(customCache).join() !== colors.join()) {
+        customCache = createCustomTheme(colors);
+      }
+      return customCache;
+    }
+  }
   return THEMES.find((theme) => theme.id === id) || THEMES[0];
+}
+
+const CUSTOM_STORAGE_KEY = 'him.customTheme';
+export function readStoredTheme(): AppTheme {
+  try {
+    const id = window.localStorage.getItem(THEME_STORAGE_KEY);
+    if (id === 'custom') return getTheme(id, JSON.parse(window.localStorage.getItem(CUSTOM_STORAGE_KEY) || 'null'));
+  } catch { /* A damaged local cache falls back to the saved configuration on startup. */ }
+  return getTheme(readStoredThemeId());
 }
 
 export function readStoredThemeId(): ThemeId {
@@ -743,6 +803,9 @@ export function applyThemeCss(theme: AppTheme): void {
   root.dataset.theme = theme.id;
   root.style.colorScheme = theme.mode;
   try {
+    if (theme.id === 'custom') {
+      window.localStorage.setItem(CUSTOM_STORAGE_KEY, JSON.stringify(themePreviewColors(theme)));
+    }
     window.localStorage.setItem(THEME_STORAGE_KEY, theme.id);
     // index.html replays these before the bundle runs so the first paint is
     // already in the right theme.
@@ -792,6 +855,6 @@ export function xtermTheme(theme: AppTheme): Record<string, string> {
   };
 }
 
-export function themePreviewColors(theme: AppTheme): string[] {
+export function themePreviewColors(theme: AppTheme): CustomColors {
   return [theme.colors.ink900, theme.colors.ink800, theme.colors.line, theme.colors.accent];
 }

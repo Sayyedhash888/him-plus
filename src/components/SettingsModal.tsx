@@ -58,6 +58,7 @@ import { useCoreStore } from '../store/core';
 import { useEditorStore } from '../store/editor';
 import { useSessionStore } from '../store/sessions';
 import { cleanErrorMessage, him } from '../lib/bridge';
+import { CustomThemeEditor } from './CustomThemeEditor';
 import { ThemeFilters, type ThemeFilter } from './ThemeMenu';
 import { THEMES, applyThemeCss, getTheme } from '../lib/themes';
 import { playSoundPreview } from '../lib/keyboardSound';
@@ -789,7 +790,7 @@ export function SettingsModal() {
     model.id.toLowerCase().includes(modelFilter.trim().toLowerCase()),
   );
   const enabledCount = selectedModels.filter((model) => model.enabled).length;
-  const activeTheme = getTheme(config?.prefs.theme);
+  const activeTheme = getTheme(config?.prefs.theme, config?.prefs.customTheme);
   const chooseTheme = (id: string) => {
     applyThemeCss(getTheme(id));
     setPrefs({ theme: id });
@@ -1970,6 +1971,9 @@ export function SettingsModal() {
                     current: {activeTheme.name}
                   </span>
                 </div>
+                <div className="mb-3">
+                  <CustomThemeEditor />
+                </div>
                 <div className="mb-3 max-w-sm">
                   <ThemeFilters value={themeFilter} onChange={setThemeFilter} />
                 </div>
@@ -2300,7 +2304,7 @@ export function SettingsModal() {
                 <BrandBanner className="w-full max-w-[380px] rounded-xl border border-line shadow-inset" />
                 <div className="mt-3 flex items-center gap-2 text-[9.5px] text-mist-faint">
                   <span className="font-mono text-[9px] text-mist-faint">
-                    Version {appInfo?.version || '0.3.6'}
+                    Version {appInfo?.version || '0.3.7'}
                     {appInfo ? (appInfo.packaged ? ' · packaged' : ' · dev') : ''}
                   </span>
                   <span className="text-line">·</span>

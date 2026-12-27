@@ -5,12 +5,12 @@ import '@xterm/xterm/css/xterm.css';
 import './lib/monaco-setup';
 import './styles/global.css';
 import App from './App';
-import { applyThemeCss, getTheme, readStoredThemeId } from './lib/themes';
+import { applyThemeCss, readStoredTheme } from './lib/themes';
 import { registerFimProvider } from './lib/fim';
 import { configureAgentHost } from './lib/agent/host';
 import { createRendererAgentHost } from './lib/agent/rendererHost';
 
-applyThemeCss(getTheme(readStoredThemeId()));
+applyThemeCss(readStoredTheme());
 registerFimProvider();
 
 // Install the agent's host seam before anything can run the loop. The loop reads

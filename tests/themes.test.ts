@@ -4,6 +4,10 @@ import {
   DEFAULT_THEME_ID,
   THEMES,
   getTheme,
+  normalizeHex,
+  normalizeCustomColors,
+  readStoredTheme,
+  applyThemeCss,
   themePreviewColors,
   xtermTheme,
 } from '../src/lib/themes.ts';
@@ -198,5 +202,60 @@ test('new daylight palettes keep syntax and terminal output legible', () => {
     }
     assert.ok(contrast(terminal.selectionForeground, terminal.selectionBackground) >= 4.5, id + ' selection');
     assert.ok(contrast(theme.editor.foreground, theme.editor.selection) >= 4.5, id + ' editor selection');
+  }
+});
+
+test('custom theme accepts hex shorthand and rejects invalid palettes', () => {
+  assert.equal(normalizeHex(' #abc '), '#AABBCC');
+  assert.equal(normalizeHex('Ab21ef'), '#AB21EF');
+  for (const value of ['##000', 'red', '1234', '#102030ff', '', '#12Z']) {
+    assert.equal(normalizeHex(value), null);
+  }
+  for (const invalid of [[], null, ['fff', 'ddd', 'aaa'], ['123', false, '789', '111']]) {
+    assert.equal(normalizeCustomColors(invalid), undefined);
+  }
+  assert.equal(getTheme('custom').id, DEFAULT_THEME_ID);
+});
+
+test('custom colors remain exact across light, dark and low-contrast palettes', () => {
+  for (const [base, panel, border, accent, mode] of [
+    ['#F8FAFF', '#E8F0FF', '#B4BCCD', '#7351AA', 'light'],
+    ['#0A1020', '#1C2333', '#414965', '#68DEC5', 'dark'],
+    ['#FFFFFF', '#FFFFFF', '#FFFFFF', '#FFFFFF', 'light'],
+  ]) {
+    const colors = normalizeCustomColors([base, panel, border, accent])!;
+    const theme = getTheme('custom', colors);
+    assert.equal(theme.mode, mode);
+    assert.deepEqual(themePreviewColors(theme), colors);
+    assert.equal(theme.editor.background, base);
+    assert.equal(theme.editor.widgetBackground, panel);
+    assert.equal(theme.editor.widgetBorder, border);
+    assert.equal(xtermTheme(theme).background, base);
+    assert.ok(contrast(theme.editor.foreground, base) > 4.5);
+    assert.equal(getTheme('custom', [...colors]), theme);
+  }
+});
+
+test('custom palette survives startup, changes under the same id and safely handles bad cache data', () => {
+  const storage = new Map<string, string>();
+  const env = globalThis as any;
+  env.window = { localStorage: {
+    getItem: (key: string) => storage.get(key),
+    setItem: (key: string, value: string) => storage.set(key, value),
+  } };
+  env.document = { documentElement: { style: { setProperty() {} }, dataset: {} } };
+  try {
+    const first = getTheme('custom', ['000', '222', '444', 'F70']);
+    applyThemeCss(first);
+    assert.deepEqual(readStoredTheme(), first);
+    const second = getTheme('custom', ['fefefe', 'dedede', 'abc', '2211BB']);
+    applyThemeCss(second);
+    assert.notEqual(first, second);
+    assert.deepEqual(readStoredTheme(), second);
+    storage.set('him.customTheme', 'broken');
+    assert.equal(readStoredTheme().id, DEFAULT_THEME_ID);
+  } finally {
+    delete env.window;
+    delete env.document;
   }
 });

@@ -26,6 +26,7 @@ export function QuickOpen() {
   const setQuickOpen = useCoreStore((state) => state.setQuickOpen);
   const workspace = useCoreStore((state) => state.workspace);
   const files = useCoreStore((state) => state.workspaceFiles);
+  const hasCustomTheme = useConfigStore(state => !!state.config?.prefs.customTheme);
   const disableAgentMode = useConfigStore(
     (state) => state.config?.prefs.disableAgentMode === true,
   );
@@ -200,6 +201,11 @@ export function QuickOpen() {
         },
       },
     ];
+    if (hasCustomTheme) list.push({
+      id: 'theme:custom',
+      label: 'Theme: Custom',
+      run: () => useConfigStore.getState().setPrefs({ theme: 'custom' }),
+    });
     for (const theme of THEMES) {
       list.push({
         id: `theme:${theme.id}`,
@@ -208,7 +214,7 @@ export function QuickOpen() {
       });
     }
     return list;
-  }, [disableAgentMode]);
+  }, [disableAgentMode, hasCustomTheme]);
 
   const location = parseLocation(query);
   const searchFiles = useMemo(() => createFileSearch(files), [files]);

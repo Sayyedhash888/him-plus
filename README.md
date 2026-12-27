@@ -4,7 +4,7 @@
 
 [Privacy](PRIVACY.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [License](LICENSE) · [Build workflow](.github/workflows/build.yml)
 
-> **Status: early preview (v0.3.6).** Builds are unsigned and Windows-only for now.
+> **Status: early preview (v0.3.7).** Builds are unsigned and Windows-only for now.
 > Features, configuration formats, and ACP/notebook behaviour may change before 1.0.
 > See [Known limitations](#known-limitations).
 
@@ -261,6 +261,15 @@ made by the generated pandas cells.
 - **Appearance** includes 37 themes, with 16 light and 21 dark options.
   Choose **Light** from the toolbar palette or **Settings → Appearance**
   to browse light themes. The editor, terminal and workbench update together.
+
+### Custom theme
+
+Choose **Custom** in the toolbar palette or **Settings → Appearance**.
+Enter three or six hex digits with or without a leading #, or click a
+color swatch. The sample previews the background, panels, borders and accent.
+Use **Save & apply** to replace your saved custom theme. Switching to a preset
+keeps the custom colors. Choose **Use saved** to return to them, or search
+for **Theme: Custom** in the command palette.
 
 ### Local snippet packs
 

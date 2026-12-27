@@ -94,7 +94,7 @@ export function TerminalPane({
     const next = xtermTheme(appTheme) as ITheme;
     themeRef.current = next;
     if (termRef.current) termRef.current.options.theme = next;
-  }, [appTheme.id]);
+  }, [appTheme]);
 
   useEffect(() => {
     const container = containerRef.current;

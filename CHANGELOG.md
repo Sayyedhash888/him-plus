@@ -9,6 +9,13 @@ rather than a stable API commitment.
 
 ## [Unreleased]
 
+## [0.3.7] - 2026-12-27
+
+- Added a saved custom theme in the toolbar and Appearance settings. Set
+  background, panel, border and accent colors with hex values or color pickers.
+- Preview the palette, check contrast warnings and switch back to it from
+  a preset without re-entering the values.
+
 ## [0.3.6] - 2026-12-27
 
 - Added 10 light themes including Porcelain, Alpine, Pistachio, Rosewater,

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { Check, Moon, Palette, Sun } from 'lucide-react';
 import { type ThemeMode, THEMES, applyThemeCss, getTheme } from '../lib/themes';
+import { CustomThemeEditor } from './CustomThemeEditor';
 import { useConfigStore } from '../store/config';
 import { useClickOutside } from '../lib/hooks';
 import { cn } from '../lib/utils';
@@ -27,8 +28,7 @@ export function ThemeFilters({ value, onChange }: { value: ThemeFilter; onChange
   );
 }
 
-function ThemeSwatch({ themeId }: { themeId: string }) {
-  const theme = getTheme(themeId);
+function ThemeSwatch({ theme }: { theme: ReturnType<typeof getTheme> }) {
   return (
     <span
       className="flex h-4 w-8 shrink-0 items-end overflow-hidden rounded-[3px] border border-line-strong"
@@ -60,7 +60,7 @@ export function ThemeMenu() {
     return () => window.removeEventListener('keydown', escape);
   }, [open]);
   useClickOutside(ref, () => setOpen(false), open);
-  const current = getTheme(config?.prefs.theme);
+  const current = getTheme(config?.prefs.theme, config?.prefs.customTheme);
 
   const choose = (id: string) => {
     const theme = getTheme(id);
@@ -84,7 +84,7 @@ export function ThemeMenu() {
         title={`Theme: ${current.name}`}
       >
         <Palette size={11} />
-        <ThemeSwatch themeId={current.id} />
+        <ThemeSwatch theme={current} />
       </button>
       {open && (
         <>
@@ -93,7 +93,7 @@ export function ThemeMenu() {
             onMouseDown={() => setOpen(false)}
             aria-hidden
           />
-          <div className="absolute right-0 top-full z-[80] mt-1.5 w-[312px] animate-slide-down overflow-hidden rounded-lg border border-line-strong bg-ink-800 shadow-panel">
+          <div className="absolute right-0 top-full z-[80] mt-1.5 w-[334px] animate-slide-down overflow-hidden rounded-lg border border-line-strong bg-ink-800 shadow-panel">
             <div className="flex items-center justify-between border-b border-line px-3 py-2">
               <div className="flex items-center gap-1.5">
                 <Palette size={11} className="text-accent" />
@@ -107,6 +107,9 @@ export function ThemeMenu() {
               <ThemeFilters value={filter} onChange={setFilter} />
             </div>
             <div key={filter} className="thin-scrollbar max-h-[65vh] overflow-y-auto p-1.5">
+              <div className="mb-1">
+                <CustomThemeEditor compact onApplied={() => setOpen(false)} />
+              </div>
               {(['dark', 'light'] as const).filter(mode => filter === 'all' || filter === mode).map((mode) => (
                 <div key={mode}>
                   <div className="flex items-center gap-1 px-2 pb-1 pt-1 text-[8px] font-semibold uppercase tracking-[0.14em] text-mist-ghost">
@@ -130,7 +133,7 @@ export function ThemeMenu() {
                           active ? 'bg-ink-750' : 'hover:bg-ink-750/60',
                         )}
                       >
-                        <ThemeSwatch themeId={theme.id} />
+                        <ThemeSwatch theme={theme} />
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center gap-1.5">
                             <span className="text-xs font-medium text-mist-bright">
