@@ -37,6 +37,19 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Build companion extension for manifest tests
+        run: |
+          npm ci --prefix vscode-extension
+          node scripts/package-him-vscode-extension.mjs --build-only
+
+      - name: Set up Python for notebook and debugger tests
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install kernel and debugger test dependencies
+        run: python -m pip install "jupyter-client>=8,<9" "ipykernel>=6,<8" "debugpy>=1.8,<2"
+
       # The node:test suites run TypeScript sources directly. Node 22 needs
       # explicit type stripping (newer Node releases enable it by default).
       - name: Run tests
@@ -47,10 +60,9 @@ jobs:
       - name: Build renderer and Electron main process
         run: npm run build
 
-      # `package:win` runs the build again and then emits the portable folder
-      # plus release/HIM+-win32-x64/SHA256SUMS.txt.
+      # Package the exact output from the preceding build step.
       - name: Package Windows app
-        run: npm run package:win
+        run: node scripts/package-win.cjs
 
       - name: Verify and write SHA-256 checksum
         shell: pwsh
