@@ -58,6 +58,7 @@ import { useCoreStore } from '../store/core';
 import { useEditorStore } from '../store/editor';
 import { useSessionStore } from '../store/sessions';
 import { cleanErrorMessage, him } from '../lib/bridge';
+import { ThemeFilters, type ThemeFilter } from './ThemeMenu';
 import { THEMES, applyThemeCss, getTheme } from '../lib/themes';
 import { playSoundPreview } from '../lib/keyboardSound';
 import { cn } from '../lib/utils';
@@ -449,6 +450,7 @@ export function SettingsModal() {
     state.sessions.find((session) => session.id === state.activeId) || null,
   );
 
+  const [themeFilter, setThemeFilter] = useState<ThemeFilter>('all');
   const [tab, setTab] = useState<SettingsTab>('providers');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [draft, setDraft] = useState<ProviderDraft | null>(null);
@@ -1968,13 +1970,17 @@ export function SettingsModal() {
                     current: {activeTheme.name}
                   </span>
                 </div>
+                <div className="mb-3 max-w-sm">
+                  <ThemeFilters value={themeFilter} onChange={setThemeFilter} />
+                </div>
                 <div className="grid grid-cols-2 gap-2">
-                  {THEMES.map((theme) => {
+                  {THEMES.filter(theme => themeFilter === 'all' || theme.mode === themeFilter).map((theme) => {
                     const active = activeTheme.id === theme.id;
                     return (
                       <button
                         key={theme.id}
                         data-theme-option={theme.id}
+                        aria-pressed={active}
                         onClick={() => chooseTheme(theme.id)}
                         className={cn(
                           'rounded-lg border p-2.5 text-left transition-colors',
@@ -1984,54 +1990,19 @@ export function SettingsModal() {
                         )}
                       >
                         <div
-                          className="h-[54px] overflow-hidden rounded-md border border-line"
-                          style={{ background: theme.colors.ink900 }}
+                          aria-hidden="true"
+                          className="overflow-hidden rounded-md border font-mono text-[11px] leading-[18px]"
+                          style={{ background: theme.editor.background, borderColor: theme.colors.lineStrong, color: theme.editor.foreground }}
                         >
-                          <div
-                            className="flex h-4 items-center gap-1 border-b px-1.5"
-                            style={{
-                              background: theme.colors.ink850,
-                              borderColor: theme.colors.line,
-                            }}
-                          >
-                            <span
-                              className="h-1 w-1 rounded-full"
-                              style={{ background: theme.colors.accent }}
-                            />
-                            <span
-                              className="h-1 w-8 rounded-full"
-                              style={{ background: theme.colors.mistBright, opacity: 0.55 }}
-                            />
+                          <div className="flex items-center gap-1.5 border-b px-2 py-0.5 text-[10px]"
+                            style={{ background: theme.colors.ink900, borderColor: theme.colors.line, color: theme.colors.mist }}>
+                            <span className="h-2 w-2 rounded-full" style={{ background: theme.colors.accent }} />
+                            main.ts
                           </div>
-                          <div className="flex gap-1 p-1.5">
-                            <div
-                              className="h-[27px] w-[30%] rounded-[3px]"
-                              style={{ background: theme.colors.ink800 }}
-                            />
-                            <div className="flex flex-1 flex-col justify-between py-0.5">
-                              <div
-                                className="h-1 rounded-full"
-                                style={{ background: theme.colors.mist, width: '80%' }}
-                              />
-                              <div
-                                className="h-1 rounded-full"
-                                style={{ background: theme.colors.line, width: '60%' }}
-                              />
-                              <div className="flex gap-1">
-                                <span
-                                  className="h-2 w-5 rounded-[2px]"
-                                  style={{ background: theme.colors.accent }}
-                                />
-                                <span
-                                  className="h-2 w-5 rounded-[2px]"
-                                  style={{ background: theme.colors.mint }}
-                                />
-                                <span
-                                  className="h-2 w-5 rounded-[2px]"
-                                  style={{ background: theme.colors.coral }}
-                                />
-                              </div>
-                            </div>
+                          <div className="px-2 py-1.5 whitespace-nowrap">
+                            <span style={{ color: theme.editor.syntax.keyword }}>const</span> name = <span style={{ color: theme.editor.syntax.string }}>'HIM+'</span>
+                            <br />
+                            <span style={{ color: theme.editor.syntax.functionName }}>start</span>(name, <span style={{ color: theme.editor.syntax.number }}>42</span>)
                           </div>
                         </div>
                         <div className="mt-2 flex items-center gap-1.5">
@@ -2049,7 +2020,7 @@ export function SettingsModal() {
                           </span>
                           {active && <Check size={11} className="text-accent" />}
                         </div>
-                        <div className="mt-0.5 truncate text-[8.5px] text-mist-ghost">
+                        <div className="mt-0.5 truncate text-[11px] text-mist-dim">
                           {theme.blurb}
                         </div>
                       </button>
@@ -2329,7 +2300,7 @@ export function SettingsModal() {
                 <BrandBanner className="w-full max-w-[380px] rounded-xl border border-line shadow-inset" />
                 <div className="mt-3 flex items-center gap-2 text-[9.5px] text-mist-faint">
                   <span className="font-mono text-[9px] text-mist-faint">
-                    Version {appInfo?.version || '0.3.5'}
+                    Version {appInfo?.version || '0.3.6'}
                     {appInfo ? (appInfo.packaged ? ' · packaged' : ' · dev') : ''}
                   </span>
                   <span className="text-line">·</span>

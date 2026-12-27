@@ -27,7 +27,17 @@ export type ThemeId =
   | 'material-ocean'
   | 'neon-grid'
   | 'amber-crt'
-  | 'glacier';
+  | 'glacier'
+  | 'porcelain'
+  | 'alpine'
+  | 'pistachio'
+  | 'rosewater'
+  | 'wisteria'
+  | 'honey'
+  | 'sea-glass'
+  | 'terracotta'
+  | 'silver'
+  | 'inkstone';
 
 export type ThemeMode = 'dark' | 'light';
 
@@ -768,7 +778,7 @@ export function xtermTheme(theme: AppTheme): Record<string, string> {
     green: c.mint,
     yellow: c.sand,
     blue: c.azure,
-    magenta: c.mintDim,
+    magenta: light ? '#80348C' : c.mintDim,
     cyan: c.accent,
     white: light ? c.mist : c.mistBright,
     brightBlack: c.mistFaint,
@@ -776,7 +786,7 @@ export function xtermTheme(theme: AppTheme): Record<string, string> {
     brightGreen: c.mintSoft,
     brightYellow: c.sandSoft,
     brightBlue: c.azureSoft,
-    brightMagenta: c.accentDim,
+    brightMagenta: light ? '#62236E' : c.accentDim,
     brightCyan: c.accentSoft,
     brightWhite: c.mistBright,
   };

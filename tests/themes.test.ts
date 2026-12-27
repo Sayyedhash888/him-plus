@@ -58,8 +58,8 @@ function contrast(a: string, b: string): number {
   return (light + 0.05) / (dark + 0.05);
 }
 
-test('ships at least a dozen and a half themes', () => {
-  assert.ok(THEMES.length >= 25, `expected at least 25 themes, found ${THEMES.length}`);
+test('ships at least 37 themes', () => {
+  assert.ok(THEMES.length >= 37, `expected at least 37 themes, found ${THEMES.length}`);
 });
 
 test('theme ids and names are unique', () => {
@@ -162,7 +162,7 @@ test('editor syntax stays readable on the editor background', () => {
 test('both light and dark themes are well represented', () => {
   const light = THEMES.filter((theme) => theme.mode === 'light').length;
   const dark = THEMES.filter((theme) => theme.mode === 'dark').length;
-  assert.ok(light >= 6, `expected at least 6 light themes, found ${light}`);
+  assert.ok(light >= 16, `expected at least 16 light themes, found ${light}`);
   assert.ok(dark >= 18, `expected at least 18 dark themes, found ${dark}`);
 });
 
@@ -181,5 +181,22 @@ test('the xterm palette is complete for every theme', () => {
       assert.ok(HEX.test(palette[key]), `${theme.id} xterm ${key}: ${palette[key]}`);
     }
     assert.equal(themePreviewColors(theme).length, 4);
+  }
+});
+test('new daylight palettes keep syntax and terminal output legible', () => {
+  const ids = ['porcelain', 'alpine', 'pistachio', 'rosewater', 'wisteria',
+    'honey', 'sea-glass', 'terracotta', 'silver', 'inkstone'];
+  for (const id of ids) {
+    const theme = getTheme(id);
+    assert.equal(theme.mode, 'light', id);
+    for (const [token, color] of Object.entries(theme.editor.syntax)) {
+      assert.ok(contrast(color, theme.editor.background) >= 4.5, id + ' syntax ' + token);
+    }
+    const terminal = xtermTheme(theme);
+    for (const key of ['foreground', 'red', 'green', 'blue', 'yellow', 'cyan', 'magenta', 'brightMagenta']) {
+      assert.ok(contrast(terminal[key], terminal.background) >= 4.5, id + ' terminal ' + key);
+    }
+    assert.ok(contrast(terminal.selectionForeground, terminal.selectionBackground) >= 4.5, id + ' selection');
+    assert.ok(contrast(theme.editor.foreground, theme.editor.selection) >= 4.5, id + ' editor selection');
   }
 });

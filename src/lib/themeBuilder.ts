@@ -183,7 +183,7 @@ export function createTheme(spec: ThemeSpec): AppTheme {
     background: editorBackground,
     foreground: mix(text, surface, 0.12),
     lineHighlight: mix(editorBackground, text, 0.035),
-    lineNumber: colors.mistGhost,
+    lineNumber: light ? colors.mistFaint : colors.mistGhost,
     lineNumberActive: colors.mistDim,
     selection: mix(editorBackground, colors.accent, 0.16),
     inactiveSelection: mix(editorBackground, colors.accent, 0.09),
@@ -191,7 +191,7 @@ export function createTheme(spec: ThemeSpec): AppTheme {
     widgetBorder: colors.line,
     cursor: colors.accent,
     syntax: {
-      comment: colors.mistFaint,
+      comment: light ? colors.mistDim : colors.mistFaint,
       keyword: colors.azure,
       string: colors.mint,
       number: colors.sand,

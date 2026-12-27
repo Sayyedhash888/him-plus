@@ -9,6 +9,15 @@ rather than a stable API commitment.
 
 ## [Unreleased]
 
+## [0.3.6] - 2026-12-27
+
+- Added 10 light themes including Porcelain, Alpine, Pistachio, Rosewater,
+  Wisteria, Honey, Sea Glass, Terracotta, Silver and Inkstone.
+- Added All, Light and Dark filters to both theme pickers and a syntax
+  preview to Settings. Press Escape to close the toolbar picker.
+- Improved the contrast of terminal magenta, line numbers and comments
+  on light backgrounds.
+
 ## [0.3.5] - 2026-12-27
 
 ### Added
