@@ -9,6 +9,13 @@ rather than a stable API commitment.
 
 ## [Unreleased]
 
+## [0.3.8] - 2026-12-27
+
+- Reduced key sound latency on Windows with a smaller audio buffer and
+  pre-rendered mechanical clicks. Trimmed the quiet lead-in of Space and
+  Enter. Rapid presses now trigger separate sounds without waiting for
+  sample decoding.
+
 ## [0.3.7] - 2026-12-27
 
 - Added a saved custom theme in the toolbar and Appearance settings. Set

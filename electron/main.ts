@@ -27,6 +27,11 @@ import { getTheme } from '../src/lib/themes';
 import { parseLaunchTarget } from './launchArgs';
 import type { ConfirmOptions, LaunchTarget } from '../shared/types';
 
+// One Web Audio render quantum for responsive keyboard feedback. Leave
+// explicit command-line overrides intact for devices needing larger buffers.
+if (process.platform === 'win32' && !app.commandLine.hasSwitch('audio-buffer-size')) {
+  app.commandLine.appendSwitch('audio-buffer-size', '128');
+}
 app.setName('HIM+');
 if (process.env.HIM_CONFIG_DIR) {
   app.setPath('userData', process.env.HIM_CONFIG_DIR);

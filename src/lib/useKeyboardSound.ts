@@ -58,7 +58,14 @@ export function useKeyboardSound(enabled: boolean): void {
       if (sound) playTypingSound(sound);
     };
 
+    // Wake suspended output before the first key after focus or a click.
+    window.addEventListener('focus', primeTypingSounds);
+    window.addEventListener('pointerdown', primeTypingSounds, { passive: true, capture: true });
     window.addEventListener('keydown', handler, true);
-    return () => window.removeEventListener('keydown', handler, true);
+    return () => {
+      window.removeEventListener('focus', primeTypingSounds);
+      window.removeEventListener('pointerdown', primeTypingSounds, true);
+      window.removeEventListener('keydown', handler, true);
+    };
   }, [enabled]);
 }
