@@ -4,7 +4,7 @@
 
 [Privacy](PRIVACY.md) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md) · [License](LICENSE) · [Build workflow](.github/workflows/build.yml)
 
-> **Status: early preview (v0.3.8).** Builds are unsigned and Windows-only for now.
+> **Status: early preview (v0.3.9).** Builds are unsigned and Windows-only for now.
 > Features, configuration formats, and ACP/notebook behaviour may change before 1.0.
 > See [Known limitations](#known-limitations).
 

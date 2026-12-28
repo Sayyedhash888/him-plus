@@ -9,6 +9,8 @@ rather than a stable API commitment.
 
 ## [Unreleased]
 
+## [0.3.9] - 2026-12-28
+
 ### Security
 
 - **ACP client-side file writes now follow the session permission mode.** An ACP
