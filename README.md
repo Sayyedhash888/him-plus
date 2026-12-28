@@ -341,7 +341,9 @@ Safety boundaries to keep in mind:
 
 - **File tools are workspace-contained.** Agent file paths are resolved inside
   the open workspace and rejected if they escape it; `.git` internals are
-  blocked. The renderer file IPC is additionally guarded by default; the
+  blocked. The renderer file IPC and ACP path resolution additionally resolve
+  symlinks/junctions before comparing, so a link inside the workspace cannot be
+  used to reach outside it. The renderer guard is on by default; the
   **Restrict file access to the workspace** setting in Settings can relax that
   renderer guard (agent file tools still enforce containment).
 - **Shell commands are not OS-sandboxed.** Approval gates decide *when* a command
@@ -370,7 +372,10 @@ Safety boundaries to keep in mind:
 - **ACP permissions follow the selected HIM+ mode.** Read-only ACP requests
   (`read_files`, list/search/fetch) are auto-allowed in Plan/Review and never show
   a dialog; Plan denies writes/commands, Review asks for them, Auto passes them
-  through the ACP client gate. The approval dialog classifies the request and
+  through the ACP client gate. Direct client-side file writes
+  (`fs/writeTextFile`) are gated the same way — they are not tool calls, so HIM+
+  applies the mode itself: Plan refuses, Review shows the approval dialog, Auto
+  allows. The approval dialog classifies the request and
   offers **Always allow** (per session, per operation kind). ACP sessions no longer
   show the duplicate native approval card.
 - **CLI sessions persist and compact.** Prompts and cleaned terminal output are

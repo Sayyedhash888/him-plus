@@ -42,3 +42,22 @@ export function acpGrantKey(kind: AcpPermissionKind, toolCall: Record<string, un
   const title = typeof toolCall.title === 'string' ? toolCall.title.trim().slice(0, 80) : '';
   return `${kind}:${title || 'tool'}`;
 }
+
+export type AcpFsWriteDecision = 'allow' | 'ask' | 'deny';
+
+/**
+ * Client-side ACP filesystem writes (`fs/writeTextFile`) never produce a
+ * tool-permission request of their own — the agent calls them directly, so the
+ * permission gate in `decidePermission` would otherwise never run for them.
+ * They get the same semantics here instead: Plan denies, Review asks unless the
+ * session already granted this exact write, Auto allows.
+ */
+export function acpFsWriteDecision(
+  mode: 'plan' | 'review' | 'auto',
+  grants: ReadonlySet<string>,
+  title: string,
+): AcpFsWriteDecision {
+  if (mode === 'auto') return 'allow';
+  if (mode === 'plan') return 'deny';
+  return grants.has(acpGrantKey('write', { title })) ? 'allow' : 'ask';
+}

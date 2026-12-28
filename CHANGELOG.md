@@ -9,6 +9,22 @@ rather than a stable API commitment.
 
 ## [Unreleased]
 
+### Security
+
+- **ACP client-side file writes now follow the session permission mode.** An ACP
+  agent calling `fs/writeTextFile` directly no longer bypasses the approval
+  layer: Plan mode refuses the write, Review mode shows the approval dialog
+  (with per-session "Always allow" grants), and Auto mode allows it. The change
+  is still recorded for diff review only after approval.
+- **Workspace containment resolves symlinks and junctions.** The renderer file
+  IPC guard and ACP path resolution now compare real filesystem paths, so a
+  junction or symlink inside the workspace pointing outside it can no longer be
+  used to read or write outside the project, including for files that do not
+  exist yet.
+- New `tests/acpFsWriteGate.test.ts` and `tests/realpathGuard.test.ts` cover the
+  write policy, the dialog/grant key invariant, junction escapes, and static
+  wiring guards so the gates cannot be removed by a refactor unnoticed.
+
 ## [0.3.8] - 2026-12-27
 
 - Reduced key sound latency on Windows with a smaller audio buffer and

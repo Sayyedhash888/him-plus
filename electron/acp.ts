@@ -8,10 +8,12 @@ import { acpRegistry, checkAcpHealth } from './acpRegistry';
 import { getMcpServerConfigs } from './mcp';
 import { toAcpMcpServers } from '../shared/acp';
 import {
+  acpFsWriteDecision,
   acpGrantKey,
   classifyAcpPermission,
   shouldAutoAllowAcp,
 } from './acpPermission';
+import { resolveContainedReal } from './realpathGuard.ts';
 import { fileURLToPath } from 'node:url';
 import type {
   AcpConnectRequest,
@@ -64,7 +66,13 @@ function resolveInside(root: string, requested: string): string {
   if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
     throw new Error(`ACP file access is limited to the workspace: ${requested}`);
   }
-  return absolute;
+  // The lexical check above keeps error messages precise; this second pass
+  // resolves symlinks/junctions so a link inside the workspace cannot escape it.
+  return resolveContainedReal(
+    root,
+    absolute,
+    `ACP file access is limited to the workspace: ${requested}`,
+  );
 }
 
 async function readTextFile(
@@ -89,6 +97,39 @@ async function writeTextFile(
   request: { path: string; content: string },
 ): Promise<void> {
   const absolute = resolveInside(entry.cwd, request.path);
+  const relative = path.relative(entry.cwd, absolute) || path.basename(absolute);
+  const title = `Write ${relative}`;
+  // fs/writeTextFile is a direct client capability, not a tool call, so no
+  // requestPermission round trip happens on its own. Gate it here: Plan mode
+  // must not write at all, and Review mode needs an explicit approval.
+  const decision = acpFsWriteDecision(entry.permission, entry.grants, title);
+  if (decision === 'deny') {
+    throw new Error(
+      `ACP filesystem writes are disabled in Plan mode: ${relative}. Switch the session to Review or Auto to allow edits.`,
+    );
+  }
+  if (decision === 'ask') {
+    const approval = await decidePermission(entry, {
+      sessionId: entry.sessionId,
+      toolCall: {
+        kind: 'edit',
+        title,
+        locations: [{ path: absolute }],
+        rawInput: {
+          path: absolute,
+          contentBytes: Buffer.byteLength(request.content, 'utf8'),
+        },
+      },
+      options: [
+        { optionId: 'allow_once', name: 'Allow once', kind: 'allow_once' },
+        { optionId: 'allow_always', name: 'Always allow', kind: 'allow_always' },
+        { optionId: 'reject_once', name: 'Reject', kind: 'reject_once' },
+      ],
+    });
+    if (typeof approval !== 'object' || approval.optionId === 'reject_once') {
+      throw new Error(`ACP filesystem write was not approved: ${relative}`);
+    }
+  }
   let before = '';
   try {
     before = await fs.readFile(absolute, 'utf8');

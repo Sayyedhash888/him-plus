@@ -11,6 +11,7 @@ import {
   replaceInText,
   uniqueMatchPaths,
 } from './searchReplaceCore.ts';
+import { resolveContainedReal } from './realpathGuard.ts';
 
 const IGNORED_DIRS = new Set([
   '.git',
@@ -76,13 +77,13 @@ export function configureWorkspaceAccess(root: string | null, restrict: boolean)
 function guardPath(target: string): string {
   const resolved = path.resolve(target);
   if (!restrictToWorkspace || !workspaceRoot) return resolved;
-  const relative = path.relative(workspaceRoot, resolved);
-  if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
-    throw new Error(
-      `Access outside the workspace is blocked: ${resolved}. Open that folder as the workspace, or disable "Restrict file access" in Settings.`,
-    );
-  }
-  return resolved;
+  // Resolve symlinks/junctions on both sides before comparing: a purely lexical
+  // check lets a link inside the workspace read or write anywhere on disk.
+  return resolveContainedReal(
+    workspaceRoot,
+    resolved,
+    `Access outside the workspace is blocked: ${resolved}. Open that folder as the workspace, or disable "Restrict file access" in Settings.`,
+  );
 }
 
 function isProbablyBinary(buffer: Buffer): boolean {
