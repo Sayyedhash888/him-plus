@@ -335,7 +335,7 @@ Each agent session runs with one of three permission presets:
 | --- | --- |
 | **Plan** | Read-only investigation. Write, delete, move, commit, and terminal tools are removed. The result is a structured Markdown plan saved as a session artifact. |
 | **Review** (default) | Read-only tools run freely; every file write, patch, delete, move, commit, and shell command waits for your approval. Approval cards show the exact command or path. |
-| **Auto** | Workspace edits and ordinary commands are auto-approved. Destructive commands (recursive deletes, hard resets, force pushes, and similar) still pause for explicit approval. |
+| **Auto** | Workspace edits and ordinary commands are auto-approved. A shell-aware inspector still pauses destructive, encoded, nested, or opaque commands (recursive deletes, hard resets, force pushes, inline interpreter code, and similar) for explicit approval. This is an approval heuristic, not an OS sandbox. |
 
 Safety boundaries to keep in mind:
 
@@ -343,9 +343,11 @@ Safety boundaries to keep in mind:
   the open workspace and rejected if they escape it; `.git` internals are
   blocked. The renderer file IPC and ACP path resolution additionally resolve
   symlinks/junctions before comparing, so a link inside the workspace cannot be
-  used to reach outside it. The renderer guard is on by default; the
-  **Restrict file access to the workspace** setting in Settings can relax that
-  renderer guard (agent file tools still enforce containment).
+  used to reach outside it. Notebook open/save/execute and kernel IPC use the
+  same guard. The renderer guard is on by default; the **Restrict file access to
+  the workspace** setting in Settings can relax that renderer guard (agent file
+  tools still enforce containment). The Electron renderer also runs with
+  context isolation and its sandbox enabled.
 - **Shell commands are not OS-sandboxed.** Approval gates decide *when* a command
   runs, not what it can do once allowed. Review commands before approving them,
   and avoid Auto mode in untrusted repositories.
@@ -445,10 +447,10 @@ Every claim below is checkable in this repository without trusting the README.
 | **API keys are not stored in plaintext** | Encrypted at rest with Electron `safeStorage` (Windows DPAPI / OS credential protection), persisted as `enc:<base64>` in `config.json`; legacy plaintext keys are re-encrypted on save. Plaintext fallback only when the OS has no encryption provider — [config.ts](electron/config.ts) | Open `%APPDATA%\HIM+\config.json` and confirm provider keys begin with `enc:`; see the "Key storage" card in Settings → About |
 | **Releases are built from this repo and checksummed** | CI (`.github/workflows/build.yml`) runs tests, builds and packages on `windows-latest` for `v*` tags; `package-win.cjs` writes `SHA256SUMS.txt`. Builds are **unsigned** (no certificate is configured) | `Get-FileHash release\HIM+-win32-x64\HIM+.exe -Algorithm SHA256` and compare with `release\HIM+-win32-x64\SHA256SUMS.txt`; inspect the workflow and package script |
 | **Agent file access stays inside the workspace** | Agent file tools resolve through `workspacePath()` (rejects traversal/absolute outside paths and `.git`); the renderer file IPC is guarded by default (`Restrict file access to the workspace`, Settings → Appearance) — [paths.ts](src/lib/paths.ts), [fsops.ts](electron/fsops.ts) | `node --test tests/workspacePaths.test.ts`; try opening a path outside the workspace |
-| **Shell commands are gated, not silently run** | Review mode pauses every write/command; approval cards show the full command + cwd; destructive commands stay gated even in Auto mode, including in background processes. Shell commands are **not OS-sandboxed** — stated in the UI, prompt and docs | Read the "Agent permissions and safety" section; run a prompt in Review mode and inspect the approval card; `node --test tests/approvalPolicy.test.ts` |
+| **Shell commands are gated, not silently run** | Review mode pauses every write/command; approval cards show the full command + cwd; shell-aware analysis keeps destructive, encoded, nested, and opaque commands gated in Auto mode, including background processes. Shell commands are **not OS-sandboxed** — stated in the UI, prompt and docs | Read the "Agent permissions and safety" section; run a prompt in Review mode and inspect the approval card; `node --test tests/approvalPolicy.test.ts tests/destructiveCommandMatrix.test.ts` |
 | **A replace cannot half-finish silently** | Search and replace build one matcher, refuse before writing when the match set is truncated, and fail loudly on a matched file that cannot be updated — [searchReplaceCore.ts](electron/searchReplaceCore.ts), [fsops.ts](electron/fsops.ts) | `node --test tests/searchReplaceCore.test.ts` |
 | **Language servers cannot read outside the workspace** | `ensureDocumentOpen` resolves the renderer-supplied path against the workspace root and throws on traversal, prefix-sharing siblings, or no open workspace — [lspPathGuard.ts](electron/lspPathGuard.ts) | `node --test tests/lspPathGuard.test.ts` |
-| **A notebook kernel is only ever a discovered interpreter** | Kernel selection is allow-listed against discovery results and refuses anything else; discovery commands run as fixed invocations with metacharacters rejected — [nbKernelGuard.ts](electron/nbKernelGuard.ts), [nb.ts](electron/nb.ts) | `node --test tests/nbKernelGuard.test.ts` |
+| **Notebook files and kernels stay behind their guards** | Notebook open/save/execute/kernel IPC resolves through the realpath workspace guard; kernel selection is allow-listed against discovery results and refuses anything else; discovery commands run as fixed invocations with metacharacters rejected — [realpathGuard.ts](electron/realpathGuard.ts), [nbKernelGuard.ts](electron/nbKernelGuard.ts), [nb.ts](electron/nb.ts) | `node --test tests/realpathGuard.test.ts tests/notebookContainment.test.ts tests/nbKernelGuard.test.ts` |
 | **A subagent cannot outlive or escalate past its parent** | Child permission is derived from the parent (Auto only from Auto), recursion is blocked, and stopping the parent stops the child — [subagents.ts](src/lib/agent/subagents.ts), [tools.ts](src/lib/agent/tools.ts) | `node --test tests/subagents.test.ts` |
 | **Background processes are bounded and cleaned up** | The registry evicts finished entries, refuses to exceed its cap, and `before-quit` kills the process tree — [backgroundProcesses.ts](electron/backgroundProcesses.ts), [shell.ts](electron/shell.ts) | `node --test tests/backgroundProcesses.test.ts` |
 | **Data leaving the machine is documented** | No HIM+ telemetry/analytics/crash reporting; prompts go only to your configured provider (and Copilot only if enabled); update check is one optional manifest GET — [PRIVACY.md](PRIVACY.md) | Read the destination table in PRIVACY.md; audit network calls in `electron/` |

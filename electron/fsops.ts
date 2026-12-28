@@ -74,7 +74,7 @@ export function configureWorkspaceAccess(root: string | null, restrict: boolean)
   restrictToWorkspace = restrict;
 }
 
-function guardPath(target: string): string {
+export function guardWorkspacePath(target: string): string {
   const resolved = path.resolve(target);
   if (!restrictToWorkspace || !workspaceRoot) return resolved;
   // Resolve symlinks/junctions on both sides before comparing: a purely lexical
@@ -106,7 +106,7 @@ function friendlyFsError(error: unknown, action: string, target: string): Error 
 }
 
 export async function readDirectory(dirPath: string): Promise<FileNode[]> {
-  const resolved = guardPath(assertString(dirPath, 'Path'));
+  const resolved = guardWorkspacePath(assertString(dirPath, 'Path'));
   try {
     const entries = await fs.readdir(resolved, { withFileTypes: true });
     return entries
@@ -129,7 +129,7 @@ export async function readDirectory(dirPath: string): Promise<FileNode[]> {
 }
 
 export async function readTextFile(filePath: string): Promise<ReadFileResult> {
-  const resolved = guardPath(assertString(filePath, 'Path'));
+  const resolved = guardWorkspacePath(assertString(filePath, 'Path'));
   try {
     const stat = await fs.stat(resolved);
     if (!stat.isFile()) throw new Error(`"${resolved}" is not a file.`);
@@ -153,7 +153,7 @@ export async function readTextFile(filePath: string): Promise<ReadFileResult> {
 
 /** Reads a raster image from disk as a data URL for the in-app image viewer. */
 export async function readImageFile(filePath: string): Promise<string> {
-  const resolved = guardPath(assertString(filePath, 'Path'));
+  const resolved = guardWorkspacePath(assertString(filePath, 'Path'));
   const ext = path.extname(resolved).slice(1).toLowerCase();
   const mime = IMAGE_MIME_BY_EXT[ext];
   if (!mime) throw new Error(`"${resolved}" is not a supported image file.`);
@@ -174,7 +174,7 @@ export async function readImageFile(filePath: string): Promise<string> {
 
 /** Reads binary bytes (e.g. PDFs or audio assets) inside the workspace guard. */
 export async function readBinaryFile(filePath: string): Promise<Uint8Array> {
-  const resolved = guardPath(assertString(filePath, 'Path'));
+  const resolved = guardWorkspacePath(assertString(filePath, 'Path'));
   try {
     const stat = await fs.stat(resolved);
     if (!stat.isFile()) throw new Error(`"${resolved}" is not a file.`);
@@ -191,7 +191,7 @@ export async function readBinaryFile(filePath: string): Promise<Uint8Array> {
 }
 
 export async function writeTextFile(filePath: string, content: unknown): Promise<void> {
-  const resolved = guardPath(assertString(filePath, 'Path'));
+  const resolved = guardWorkspacePath(assertString(filePath, 'Path'));
   if (typeof content !== 'string') throw new Error('File content must be a string.');
   try {
     await fs.mkdir(path.dirname(resolved), { recursive: true });
@@ -202,7 +202,7 @@ export async function writeTextFile(filePath: string, content: unknown): Promise
 }
 
 async function createEntry(target: string, kind: 'file' | 'directory'): Promise<void> {
-  const resolved = guardPath(assertString(target, 'Path'));
+  const resolved = guardWorkspacePath(assertString(target, 'Path'));
   try {
     if (kind === 'directory') {
       await fs.mkdir(resolved, { recursive: false });
@@ -216,7 +216,7 @@ async function createEntry(target: string, kind: 'file' | 'directory'): Promise<
 }
 
 async function listWorkspaceFiles(root: string, limit = 4000): Promise<string[]> {
-  const resolvedRoot = guardPath(assertString(root, 'Workspace'));
+  const resolvedRoot = guardWorkspacePath(assertString(root, 'Workspace'));
   const results: string[] = [];
   const stack: string[] = [resolvedRoot];
   try {
@@ -320,7 +320,7 @@ export async function searchWorkspace(
   options: { query: string; regex?: boolean; caseSensitive?: boolean; maxResults?: number },
 ): Promise<SearchResult> {
   const started = Date.now();
-  const resolvedRoot = guardPath(assertString(root, 'Workspace'));
+  const resolvedRoot = guardWorkspacePath(assertString(root, 'Workspace'));
   const matcher = buildMatchPattern(options);
   const scan = await scanWorkspace(resolvedRoot, matcher, clampSearchResults(options.maxResults));
   return { ...scan, elapsedMs: Date.now() - started };
@@ -330,7 +330,7 @@ export async function replaceInWorkspace(
   root: string,
   options: { query: string; replace: string; regex?: boolean; caseSensitive?: boolean },
 ): Promise<{ filesChanged: number; replacements: number; changedPaths: string[] }> {
-  const resolvedRoot = guardPath(assertString(root, 'Workspace root'));
+  const resolvedRoot = guardWorkspacePath(assertString(root, 'Workspace root'));
   // Same pattern construction as the search, so a replace can never edit a
   // different set of matches than the one the user was shown.
   const pattern = buildMatchPattern(options);
@@ -380,8 +380,8 @@ export function registerFsIpc(): void {
     createEntry(target, kind),
   );
   ipcMain.handle('fs:rename', async (_event, oldPath: string, newPath: string) => {
-    const from = guardPath(assertString(oldPath, 'Path'));
-    const to = guardPath(assertString(newPath, 'Path'));
+    const from = guardWorkspacePath(assertString(oldPath, 'Path'));
+    const to = guardWorkspacePath(assertString(newPath, 'Path'));
     try {
       if (await pathExists(to)) throw new Error(`"${to}" already exists.`);
       await fs.mkdir(path.dirname(to), { recursive: true });
@@ -393,8 +393,8 @@ export function registerFsIpc(): void {
     }
   });
   ipcMain.handle('fs:copy', async (_event, sourcePath: string, targetDir: string) => {
-    const from = guardPath(assertString(sourcePath, 'Path'));
-    const destDir = guardPath(assertString(targetDir, 'Target directory'));
+    const from = guardWorkspacePath(assertString(sourcePath, 'Path'));
+    const destDir = guardWorkspacePath(assertString(targetDir, 'Target directory'));
     try {
       const stat = await fs.stat(from);
       const rel = path.relative(from, destDir);
@@ -423,7 +423,7 @@ export function registerFsIpc(): void {
     }
   });
   ipcMain.handle('fs:trash', async (_event, target: string) => {
-    const resolved = guardPath(assertString(target, 'Path'));
+    const resolved = guardWorkspacePath(assertString(target, 'Path'));
     try {
       await shell.trashItem(resolved);
     } catch (error) {
@@ -434,7 +434,7 @@ export function registerFsIpc(): void {
     if (typeof target !== 'string' || !target.trim()) return false;
     let resolved: string;
     try {
-      resolved = guardPath(target);
+      resolved = guardWorkspacePath(target);
     } catch {
       return false;
     }

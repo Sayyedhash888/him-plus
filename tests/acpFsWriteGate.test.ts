@@ -75,9 +75,9 @@ test('ACP path resolution goes through realpath containment', () => {
 
 test('renderer file IPC goes through realpath containment', () => {
   const source = fsSync.readFileSync(path.join(import.meta.dirname, '../electron/fsops.ts'), 'utf8');
-  const start = source.indexOf('function guardPath(');
-  assert.notEqual(start, -1, 'guardPath exists');
+  const start = source.indexOf('function guardWorkspacePath(');
+  assert.notEqual(start, -1, 'guardWorkspacePath exists');
   const end = source.indexOf('\nfunction ', start + 1);
   const body = source.slice(start, end === -1 ? undefined : end);
-  assert.ok(body.includes('resolveContainedReal('), 'guardPath resolves real paths');
+  assert.ok(body.includes('resolveContainedReal('), 'guardWorkspacePath resolves real paths');
 });

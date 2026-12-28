@@ -1,5 +1,6 @@
 import type { PermissionMode } from '../../types';
 import { isMcpToolName } from '../mcpToolName.ts';
+import { assessShellCommand } from './shellCommandPolicy.ts';
 
 /**
  * Tool classification and approval policy for agent sessions.
@@ -44,29 +45,8 @@ export const ALL_TOOL_NAMES = [
   'stop_background_process',
 ];
 
-const DESTRUCTIVE_PATTERNS: RegExp[] = [
-  /\brm\s+(-[a-z]*[rf][a-z]*\s+)+/i,
-  /\brmdir\s+\/s\b/i,
-  /\brd\s+\/s\b/i,
-  /\bdel\s+\/[sq]\b/i,
-  /\bRemove-Item\b.*-Recurse/i,
-  /\bformat\s+[a-z]:/i,
-  /\bmkfs(\.|\s)/i,
-  /\bdd\s+if=/i,
-  /\bgit\s+reset\s+--hard\b/i,
-  /\bgit\s+clean\s+-[a-z]*f/i,
-  /\bgit\s+push\s+.*(--force|-f)\b/i,
-  /\bshutdown\b/i,
-  /\breboot\b/i,
-  /\bStop-Computer\b/i,
-  /\bDROP\s+(TABLE|DATABASE|SCHEMA)\b/i,
-  /\bTRUNCATE\s+TABLE\b/i,
-  />\s*\/dev\/sd[a-z]/i,
-  /\bchmod\s+-R\s+777\s+\//i,
-];
-
 export function isDestructiveCommand(command: string): boolean {
-  return DESTRUCTIVE_PATTERNS.some((pattern) => pattern.test(command));
+  return assessShellCommand(command).requiresApproval;
 }
 
 export type ApprovalPolicy = 'allow' | 'ask' | 'deny';

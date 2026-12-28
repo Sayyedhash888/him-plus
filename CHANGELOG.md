@@ -24,6 +24,16 @@ rather than a stable API commitment.
 - New `tests/acpFsWriteGate.test.ts` and `tests/realpathGuard.test.ts` cover the
   write policy, the dialog/grant key invariant, junction escapes, and static
   wiring guards so the gates cannot be removed by a refactor unnoticed.
+- **Auto-mode shell inspection now understands shell structure.** Compound
+  commands, quoting, Git global options, Windows aliases, PowerShell
+  `EncodedCommand`, nested `bash -c`, and inline interpreter code are analyzed;
+  destructive or opaque constructs pause for approval instead of bypassing a
+  small regex list. Quoted prose such as `echo "git push --force"` no longer
+  triggers a false destructive-command warning.
+- **Notebook IPC uses the same realpath workspace guard as ordinary files.**
+  Open, save, execute, restart, interrupt, status, dispose, and kernel selection
+  no longer accept an unguarded notebook path, and the Electron renderer now
+  runs with its sandbox enabled alongside context isolation.
 
 ## [0.3.8] - 2026-12-27
 

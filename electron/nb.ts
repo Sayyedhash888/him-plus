@@ -7,6 +7,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { parseNotebookFileText } from '../shared/notebookParse';
 import { buildFixedCommandInvocation, isAllowedKernelPath } from './nbKernelGuard.ts';
+import { guardWorkspacePath } from './fsops';
 import type {
   NotebookCell,
   NotebookData,
@@ -224,8 +225,17 @@ function normalizeCell(raw: unknown, index: number): NotebookCell {
   };
 }
 
+function resolveNotebookPath(notebookPath: string): string {
+  if (typeof notebookPath !== 'string' || !notebookPath.trim()) {
+    throw new Error('A notebook path is required.');
+  }
+  // Notebook IPC must have the same realpath containment as ordinary files;
+  // opening a link inside the workspace must not expose an outside .ipynb.
+  return guardWorkspacePath(notebookPath);
+}
+
 export async function openNotebook(notebookPath: string): Promise<NotebookData> {
-  const resolved = path.resolve(notebookPath);
+  const resolved = resolveNotebookPath(notebookPath);
   const text = await fs.readFile(resolved, 'utf8');
   let parsed;
   try {
@@ -287,7 +297,7 @@ function serializeOutputs(cell: NotebookCell): unknown[] {
 }
 
 export async function saveNotebook(data: NotebookData): Promise<void> {
-  const resolved = path.resolve(data.path);
+  const resolved = resolveNotebookPath(data.path);
   const payload = {
     cells: data.cells.map((cell) => ({
       cell_type: cell.cellType,
@@ -314,7 +324,8 @@ export async function executeNotebook(
   token?: string,
   sender?: Electron.WebContents,
 ): Promise<NotebookExecution> {
-  const bridge = await ensureBridge(notebookPath);
+  const resolved = resolveNotebookPath(notebookPath);
+  const bridge = await ensureBridge(resolved);
   const run = () =>
     request(
       bridge,
@@ -322,7 +333,7 @@ export async function executeNotebook(
       180_000,
       (partial) => {
         if (!sender || sender.isDestroyed()) return;
-        sender.send('nb:stream', { path: notebookPath, token, output: partial });
+        sender.send('nb:stream', { path: resolved, token, output: partial });
       },
     );
   const result = (await (bridge.queue = bridge.queue.then(run, run))) as Record<
@@ -345,9 +356,10 @@ export async function executeNotebook(
 export async function restartNotebookKernel(
   notebookPath: string,
 ): Promise<{ kernel: 'jupyter' | 'exec' | 'unknown' }> {
-  const existing = bridges.get(notebookPath);
+  const resolved = resolveNotebookPath(notebookPath);
+  const existing = bridges.get(resolved);
   if (!existing || existing.disposed) {
-    const bridge = await ensureBridge(notebookPath);
+    const bridge = await ensureBridge(resolved);
     return { kernel: bridge.kernel };
   }
   await request(existing, { op: 'restart' });
@@ -355,7 +367,7 @@ export async function restartNotebookKernel(
 }
 
 export async function interruptNotebookKernel(notebookPath: string): Promise<void> {
-  const bridge = bridges.get(notebookPath);
+  const bridge = bridges.get(resolveNotebookPath(notebookPath));
   if (!bridge || bridge.disposed) return;
   try {
     await request(bridge, { op: 'interrupt' }, 10_000);
@@ -368,7 +380,7 @@ export function notebookStatus(notebookPath: string): {
   running: boolean;
   kernel: 'jupyter' | 'exec' | 'unknown';
 } {
-  const bridge = bridges.get(notebookPath);
+  const bridge = bridges.get(resolveNotebookPath(notebookPath));
   return {
     running: Boolean(bridge && !bridge.disposed),
     kernel: bridge?.kernel || 'unknown',
@@ -446,7 +458,9 @@ export async function discoverPythonKernels(
   };
 
   // Anything can arrive over IPC; only a real string is a usable workspace root.
-  const root = typeof workspaceRoot === 'string' ? workspaceRoot : '';
+  const root = typeof workspaceRoot === 'string' && workspaceRoot.trim()
+    ? guardWorkspacePath(workspaceRoot)
+    : '';
 
   const isWin = process.platform === 'win32';
   const relPy = isWin ? path.join('Scripts', 'python.exe') : path.join('bin', 'python');
@@ -525,6 +539,7 @@ export async function selectNotebookKernel(
   notebookPath: string,
   pythonPath: string,
 ): Promise<{ kernel: 'jupyter' | 'exec' | 'unknown' }> {
+  const resolved = resolveNotebookPath(notebookPath);
   if (typeof pythonPath !== 'string') {
     throw new Error('Notebook kernel selection requires a Python interpreter path.');
   }
@@ -538,11 +553,11 @@ export async function selectNotebookKernel(
     }
   }
   // disposeNotebook also clears any previous selection for this notebook.
-  disposeNotebook(notebookPath);
+  disposeNotebook(resolved);
   if (requested) {
-    selectedPythonByNotebook.set(notebookPath, requested);
+    selectedPythonByNotebook.set(resolved, requested);
   }
-  const bridge = await ensureBridge(notebookPath);
+  const bridge = await ensureBridge(resolved);
   return { kernel: bridge.kernel };
 }
 
@@ -559,7 +574,9 @@ export function registerNotebookIpc(): void {
     interruptNotebookKernel(notebookPath),
   );
   ipcMain.handle('nb:status', (_event, notebookPath: string) => notebookStatus(notebookPath));
-  ipcMain.handle('nb:dispose', (_event, notebookPath: string) => disposeNotebook(notebookPath));
+  ipcMain.handle('nb:dispose', (_event, notebookPath: string) =>
+    disposeNotebook(resolveNotebookPath(notebookPath)),
+  );
   ipcMain.handle('nb:listKernels', (_event, workspaceRoot?: string) =>
     discoverPythonKernels(workspaceRoot),
   );
